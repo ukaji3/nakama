@@ -297,7 +297,7 @@ func TestAPIReadsNeedSameOrigin(t *testing.T) {
 	w := p.do(t, browserRequest{method: http.MethodGet, path: "/api/session", cookie: id, site: "same-origin"})
 	var got apiSession
 	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &got) != nil || got.Version != "v9.9.9-test" ||
-		got.IdleTimeoutSeconds != 1800 || !got.ExpiresAt.Equal(p.clock.Now().Add(12*time.Hour)) {
+		got.IdleTimeoutSeconds != 28800 || !got.ExpiresAt.Equal(p.clock.Now().Add(12*time.Hour)) {
 		t.Errorf("GET /api/session = %d %s", w.Code, w.Body)
 	}
 }
