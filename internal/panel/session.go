@@ -24,8 +24,12 @@ const (
 	cookieName = "__Host-nakama-panel"
 	// signInCodeTTL is how long a sign-in code can be redeemed.
 	signInCodeTTL = 60 * time.Second
-	// sessionIdleTimeout ends a session not used for this long.
-	sessionIdleTimeout = 30 * time.Minute
+	// sessionIdleTimeout ends a session not used for this long. A page
+	// reloads itself only while something changes, so an open page left
+	// alone counts as unused. 8 hours keeps a working day with meetings
+	// and breaks signed in; sessionMaxAge still ends every session (it
+	// was 30 minutes at first, too short in use: Issue #145).
+	sessionIdleTimeout = 8 * time.Hour
 	// sessionMaxAge ends every session this long after the sign-in
 	// (an AWS login session lasts at most 12 hours as well).
 	sessionMaxAge = 12 * time.Hour
