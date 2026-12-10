@@ -154,3 +154,40 @@ func TestInstallScriptIsValidBash(t *testing.T) {
 		t.Errorf("bash -n rejected the fragment: %v\n%s", err, out)
 	}
 }
+
+// TestConfinementCheckScriptFragmentContract pins the properties that
+// let the check sit in the install fragment, the user-data and the
+// update script (Issue #149): no shebang, no `set` of its own, valid
+// bash, and no single quote, so it would also fit inside a
+// `bash -lc '...'` payload. InstallScript defines it before using it.
+func TestConfinementCheckScriptFragmentContract(t *testing.T) {
+	s := ConfinementCheckScript()
+	if strings.HasPrefix(s, "#!") {
+		t.Error("the check must not carry a shebang: it is embedded in other scripts")
+	}
+	for _, line := range strings.Split(s, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "set -") {
+			t.Errorf("the check must not change the including script's shell options: %q", line)
+		}
+	}
+	if i := strings.IndexByte(s, '\''); i >= 0 {
+		t.Errorf("the check contains a single quote at byte %d", i)
+	}
+	if i := strings.IndexByte(s, '\r'); i >= 0 {
+		t.Errorf("confinement.sh contains a carriage return at byte %d; check it out with LF (see .gitattributes)", i)
+	}
+	if !strings.Contains(s, "nakama_kirocrew_confinement_check() {") {
+		t.Error("the check must define nakama_kirocrew_confinement_check")
+	}
+	if !strings.HasPrefix(InstallScript(), s) {
+		t.Error("InstallScript must start with the check it calls")
+	}
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("bash is not available")
+	}
+	cmd := exec.Command("bash", "-n")
+	cmd.Stdin = strings.NewReader("#!/bin/bash\nset -euxo pipefail\n" + s)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Errorf("bash -n rejected the check: %v\n%s", err, out)
+	}
+}

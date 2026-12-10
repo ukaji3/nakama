@@ -76,6 +76,7 @@ func TestApplyToolMarkers(t *testing.T) {
 	}{
 		{"NAKAMA_AWSCLI=2.38.1\nNAKAMA_KIROCREW=updated\nNAKAMA_REBOOT_REQUIRED=0\n", "2.38.1", KiroCrewUpdated},
 		{"NAKAMA_KIROCREW=failed\nNAKAMA_REBOOT_REQUIRED=1\n", "", KiroCrewFailed},
+		{"NAKAMA_AWSCLI=2.38.1\nNAKAMA_KIROCREW=unconfined\nNAKAMA_REBOOT_REQUIRED=0\n", "2.38.1", KiroCrewUnconfined}, // Issue #149
 		{"NAKAMA_REBOOT_REQUIRED=0\n", "", ""},         // an instance from before Issue #101, no Kiro
 		{"NAKAMA_KIROCREW=maybe\n", "", ""},            // unknown values are ignored
 		{"  NAKAMA_AWSCLI=2.38.1  \r\n", "2.38.1", ""}, // surrounding whitespace
