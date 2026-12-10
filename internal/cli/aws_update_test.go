@@ -28,6 +28,12 @@ func TestUpdateSummary(t *testing.T) {
 			not:  []string{"AWS CLI", "Kiro"},
 		},
 		{
+			name: "Kiro Crew updated, but its gateway cannot start agents",
+			in:   service.UpdateResult{BackupLabel: "preupdate-1", CodeServerVersion: "4.200.0", KiroCrew: service.KiroCrewUnconfined},
+			want: []string{"Kiro Crew updated but CANNOT START AGENTS"},
+			not:  []string{"restarted", "FAILED"},
+		},
+		{
 			name: "bare with a failed Kiro Crew update",
 			in:   service.UpdateResult{BackupLabel: "preupdate-1", AWSCLIVersion: "2.38.1", KiroCrew: service.KiroCrewFailed, RebootPending: true},
 			want: []string{"AWS CLI 2.38.1", "Kiro Crew update FAILED", "[kernel update applies on next start]"},
@@ -45,6 +51,42 @@ func TestUpdateSummary(t *testing.T) {
 			if strings.Contains(got, n) {
 				t.Errorf("%s: %q must not mention %q", c.name, got, n)
 			}
+		}
+	}
+}
+
+// TestKiroCrewUpdateWarning: the stderr warning names what went wrong
+// and, for a gateway without its AppArmor profile, the command that
+// fixes it (Issue #149).
+func TestKiroCrewUpdateWarning(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		result string
+		want   []string
+	}{
+		{service.KiroCrewUpdated, nil},
+		{"", nil},
+		{service.KiroCrewFailed, []string{"warning: kirocrew update or kirocrew service install failed on dev01",
+			"or its gateway did not start", `"nakama aws shell dev01"`}},
+		{service.KiroCrewUnconfined, []string{"warning: Kiro Crew on dev01 was updated",
+			"runs without the kirocrew-userns AppArmor profile", "refuses to start agents",
+			"  nakama aws shell dev01 'chmod -R go-w ~/.kiro && kirocrew service install'\n",
+			"kirocrew doctor", "/var/log/nakama-update.log"}},
+	} {
+		got := kiroCrewUpdateWarning("dev01", c.result)
+		if c.want == nil {
+			if got != "" {
+				t.Errorf("%q: want no warning, got %q", c.result, got)
+			}
+			continue
+		}
+		for _, w := range c.want {
+			if !strings.Contains(got, w) {
+				t.Errorf("%q: %q lacks %q", c.result, got, w)
+			}
+		}
+		if !strings.HasSuffix(got, "\n") {
+			t.Errorf("%q: the warning must end with a newline: %q", c.result, got)
 		}
 	}
 }

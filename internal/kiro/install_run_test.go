@@ -47,25 +47,69 @@ fi
 exec "$HOME/.local/bin/kirocrew" "$@"
 `
 
-// stubKirocrew accepts the subcommands Kiro Crew 0.7.2 has and rejects
-// the rest with argparse's exit status 2, as the real CLI does.
-// `service install` enforces the AppArmor precondition (no group- or
-// world-writable ~/.kiro), which the install script must satisfy first.
+// stubKirocrew accepts the subcommands Kiro Crew has and rejects the
+// rest with argparse's exit status 2, as the real CLI does.
+//
+// `service install` behaves like Kiro Crew 0.14.3 (Issue #149): it
+// installs and starts the gateway service, and when a directory under
+// ~/.kiro is group- or world-writable it skips the AppArmor profile with
+// a "Warning:" line and still exits 0. The gateway it starts gets the
+// kernel label that outcome produces: "kirocrew-userns (unconfined)"
+// (the profile's flags=(unconfined)) or "unconfined". It is written
+// under the fake /proc for the PID systemctl reports (see stubSystemctl).
+// NAKAMA_STUB_LABEL overrides the label (e.g. a host without
+// apparmor_parser, where Kiro Crew says the profile is "not needed"),
+// NAKAMA_STUB_ATTR=legacy writes it to attr/current only, NUL-terminated,
+// as kernels without the per-LSM attr/apparmor directory expose it, and
+// NAKAMA_STUB_GATEWAY=down leaves the service without a running process.
 const stubKirocrew = `#!/bin/bash
 echo "kirocrew $*" >> "$NAKAMA_STUB_LOG"
 case "$1" in
-  --version) echo "kirocrew 0.7.2"; exit 0 ;;
+  --version) echo "kirocrew 0.14.3"; exit 0 ;;
   service)
     [ "$2" = install ] || { echo "kirocrew service: invalid choice: '$2'" >&2; exit 2; }
+    echo "kirocrew service installed and started."
+    label="kirocrew-userns (unconfined)"
     if [ -n "$(find "$HOME/.kiro" -perm /022 -print -quit)" ]; then
-      echo "kirocrew: refusing to install the AppArmor profile: $HOME/.kiro is group/world-writable" >&2
-      exit 1
+      echo "   Warning: AppArmor profile not installed: $HOME/.kiro is group- or world-writable"
+      label=unconfined
+      echo "service installed, profile skipped" >> "$NAKAMA_STUB_LOG"
+    else
+      echo "service installed, profile attached" >> "$NAKAMA_STUB_LOG"
     fi
-    echo "service installed" >> "$NAKAMA_STUB_LOG"
+    [ -z "${NAKAMA_STUB_LABEL:-}" ] || label="$NAKAMA_STUB_LABEL"
+    [ "${NAKAMA_STUB_GATEWAY:-}" != down ] || exit 0
+    attr="$NAKAMA_STUB_PROC/$NAKAMA_STUB_PID/attr"
+    if [ "${NAKAMA_STUB_ATTR:-}" = legacy ]; then
+      mkdir -p "$attr" && printf '%s\n\0' "$label" > "$attr/current"
+    else
+      mkdir -p "$attr/apparmor" && printf '%s\n' "$label" > "$attr/apparmor/current"
+    fi
+    echo "$NAKAMA_STUB_PID" > "$NAKAMA_STUB_STATE/service-pid"
     exit 0 ;;
   gateway|doctor|status|restart|stop|logs|token|update|setup|config) exit 0 ;;
   *) echo "kirocrew: error: argument <command>: invalid choice: '$1'" >&2; exit 2 ;;
 esac
+`
+
+// stubSystemctl answers `systemctl show -p MainPID --value
+// kirocrew.service` the way systemd does: the PID of the running
+// gateway, or 0 when there is none. NAKAMA_STUB_STATE/mainpid-queue may
+// hold answers for the first calls, one per line, to model a service
+// that is still starting.
+const stubSystemctl = `#!/bin/bash
+echo "systemctl $*" >> "$NAKAMA_STUB_LOG"
+[ "$1" = show ] || exit 0
+n=$(( $(cat "$NAKAMA_STUB_STATE/show-calls" 2>/dev/null || echo 0) + 1 ))
+echo "$n" > "$NAKAMA_STUB_STATE/show-calls"
+queued="$(sed -n "${n}p" "$NAKAMA_STUB_STATE/mainpid-queue" 2>/dev/null)"
+if [ -n "$queued" ]; then echo "$queued"; exit 0; fi
+cat "$NAKAMA_STUB_STATE/service-pid" 2>/dev/null || echo 0
+`
+
+// stubSleep records the wait instead of waiting.
+const stubSleep = `#!/bin/bash
+echo "sleep $*" >> "$NAKAMA_STUB_LOG"
 `
 
 // stubCurl stands in for `curl -fsSL https://cli.kiro.dev/install`: it
@@ -102,25 +146,56 @@ type installRun struct {
 	home string   // the fake ubuntu home
 }
 
+// stubPID is the PID the stub gateway service runs as.
+const stubPID = "4242"
+
+// installHost is the instance the install harness models.
+type installHost struct {
+	// preinstalled creates a working Kiro CLI and Kiro Crew beforehand,
+	// as on an instance where the script runs a second time
+	// (`provision`).
+	preinstalled bool
+	// restrict is the content of
+	// /proc/sys/kernel/apparmor_restrict_unprivileged_userns; "" leaves
+	// the file out (a kernel without the restriction).
+	restrict string
+	// mainPIDQueue holds the first answers of `systemctl show -p
+	// MainPID` (see stubSystemctl).
+	mainPIDQueue []string
+	// env is added to the environment of the fragment (NAKAMA_STUB_*).
+	env []string
+	// xtrace runs the fragment under `set -euxo pipefail`, as the
+	// user-data does, instead of `set -euo pipefail`.
+	xtrace bool
+}
+
 // runInstallScript executes script (the fragment, wrapped the way the
-// user-data wraps it) with the stubs first on PATH. preinstalled
-// creates a working Kiro CLI and Kiro Crew beforehand, as on an
-// instance where the script runs a second time (`provision`).
+// user-data wraps it) with the stubs first on PATH, on a host without
+// the user namespace restriction.
 func runInstallScript(t *testing.T, script string, preinstalled bool) installRun {
+	t.Helper()
+	return runInstallScriptOn(t, script, installHost{preinstalled: preinstalled})
+}
+
+// runInstallScriptOn is runInstallScript on the given host.
+func runInstallScriptOn(t *testing.T, script string, host installHost) installRun {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("the install script runs on the Linux instance")
 	}
-	for _, tool := range []string{"bash", "find", "grep", "mkdir", "cp", "ln", "chmod"} {
+	for _, tool := range []string{"bash", "find", "grep", "mkdir", "cp", "ln", "chmod", "cat", "sed", "tr"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skipf("%s not available", tool)
 		}
 	}
+	preinstalled := host.preinstalled
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "stubs")
 	home := filepath.Join(dir, "home", "ubuntu")
 	stubs := filepath.Join(dir, "stub-src")
-	for _, d := range []string{bin, home, stubs} {
+	proc := filepath.Join(dir, "proc")
+	state := filepath.Join(dir, "state")
+	for _, d := range []string{bin, home, stubs, proc, state} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -134,6 +209,23 @@ func runInstallScript(t *testing.T, script string, preinstalled bool) installRun
 	write(filepath.Join(bin, "sudo"), stubSudo)
 	write(filepath.Join(bin, "curl"), stubCurl)
 	write(filepath.Join(bin, "chown"), stubChown)
+	write(filepath.Join(bin, "systemctl"), stubSystemctl)
+	write(filepath.Join(bin, "sleep"), stubSleep)
+	if host.restrict != "" {
+		sysctl := filepath.Join(proc, "sys", "kernel", "apparmor_restrict_unprivileged_userns")
+		if err := os.MkdirAll(filepath.Dir(sysctl), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(sysctl, []byte(host.restrict+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(host.mainPIDQueue) > 0 {
+		q := strings.Join(host.mainPIDQueue, "\n") + "\n"
+		if err := os.WriteFile(filepath.Join(state, "mainpid-queue"), []byte(q), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	write(filepath.Join(stubs, "kiro-cli"), stubKiroCLI)
 	write(filepath.Join(stubs, "kirocrew"), stubKirocrew)
 	if preinstalled {
@@ -162,18 +254,25 @@ func runInstallScript(t *testing.T, script string, preinstalled bool) installRun
 	// settings of the host (an empty fake /proc: no userns restriction).
 	fragment := strings.NewReplacer(
 		"/home/ubuntu/", home+"/",
-		"/proc/", filepath.Join(dir, "proc")+"/",
+		"/proc/", proc+"/",
 	).Replace(script)
-	wrapped := "set -euo pipefail\n" + fragment + "\necho nakama-fragment-returned\n"
+	opts := "set -euo pipefail\n"
+	if host.xtrace {
+		opts = "set -euxo pipefail\n"
+	}
+	wrapped := opts + fragment + "\necho nakama-fragment-returned\n"
 	cmd := exec.Command("bash", "-c", wrapped)
-	cmd.Env = append(os.Environ(),
+	cmd.Env = append(append(os.Environ(),
 		"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"NAKAMA_STUB_LOG="+logPath,
 		"NAKAMA_STUB_HOME="+home,
 		"NAKAMA_STUB_KIROCLI="+filepath.Join(stubs, "kiro-cli"),
 		"NAKAMA_STUB_KIROCREW="+filepath.Join(stubs, "kirocrew"),
+		"NAKAMA_STUB_PROC="+proc,
+		"NAKAMA_STUB_STATE="+state,
+		"NAKAMA_STUB_PID="+stubPID,
 		"LC_ALL=C",
-	)
+	), host.env...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("the fragment must never abort its caller (it is best-effort): %v\n%s", err, out)
@@ -186,12 +285,29 @@ func runInstallScript(t *testing.T, script string, preinstalled bool) installRun
 }
 
 func (r installRun) called(prefix string) bool {
+	return r.count(prefix) > 0
+}
+
+// count is how many of the recorded calls start with prefix.
+func (r installRun) count(prefix string) int {
+	n := 0
 	for _, c := range r.log {
 		if strings.HasPrefix(c, prefix) {
-			return true
+			n++
 		}
 	}
-	return false
+	return n
+}
+
+// result is the value of the NAKAMA_KIRO line the fragment printed, or
+// "" without one.
+func (r installRun) result() string {
+	for _, line := range strings.Split(r.out, "\n") {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(line), ResultMarker+"="); ok {
+			return v
+		}
+	}
+	return ""
 }
 
 func TestInstallScriptInstallsTheGatewayService(t *testing.T) {
@@ -212,6 +328,9 @@ func TestInstallScriptInstallsTheGatewayService(t *testing.T) {
 			}
 			if !strings.Contains(r.out, "nakama: Kiro CLI and Kiro Crew ready") {
 				t.Errorf("the success message is missing:\n%s", r.out)
+			}
+			if got := r.result(); got != ResultReady {
+				t.Errorf("%s=%q, want %q:\n%s", ResultMarker, got, ResultReady, r.out)
 			}
 			if !r.called("kirocrew --version") {
 				t.Errorf("the Kiro Crew step must end in `kirocrew --version` (via `kiro-cli crew -y -- --version`); calls: %q", r.log)
@@ -278,5 +397,151 @@ func TestInstallScriptFailureIsBestEffortWhenTheDownloadFails(t *testing.T) {
 	}
 	if !strings.Contains(r.out, "WARNING") || !strings.Contains(r.out, "nakama-fragment-returned") {
 		t.Errorf("want the warning and control back in the caller:\n%s", r.out)
+	}
+}
+
+// The tests below run the install on a kernel that restricts
+// unprivileged user namespaces (Issue #149), where the gateway can start
+// agents only under the kirocrew-userns AppArmor profile.
+
+const (
+	restrictedKernel = "1"
+	cannotStart      = "WARNING Kiro Crew is installed but cannot start agents"
+	setupFailed      = "WARNING Kiro CLI / Kiro Crew setup failed"
+	theFix           = "chmod -R go-w ~/.kiro && kirocrew service install"
+)
+
+// TestInstallScriptChecksTheGatewayProfile covers how the check reads
+// the label the kernel reports for the gateway.
+func TestInstallScriptChecksTheGatewayProfile(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		host  installHost
+		want  string // the NAKAMA_KIRO value
+		label string // the label the warning must quote, if any
+	}{
+		{name: "profile attached", host: installHost{restrict: restrictedKernel}, want: ResultReady},
+		{name: "profile attached, enforce mode", want: ResultReady,
+			host: installHost{restrict: restrictedKernel, env: []string{"NAKAMA_STUB_LABEL=kirocrew-userns (enforce)"}}},
+		{name: "older kernel: attr/current with a NUL", want: ResultReady,
+			host: installHost{restrict: restrictedKernel, env: []string{"NAKAMA_STUB_ATTR=legacy"}}},
+		{name: "profile not attached, e.g. without apparmor_parser", want: ResultUnconfined, label: "unconfined",
+			host: installHost{restrict: restrictedKernel, env: []string{"NAKAMA_STUB_LABEL=unconfined"}}},
+		{name: "another profile whose name starts the same", want: ResultUnconfined, label: "kirocrew-userns-x (enforce)",
+			host: installHost{restrict: restrictedKernel, env: []string{"NAKAMA_STUB_LABEL=kirocrew-userns-x (enforce)"}}},
+		{name: "older kernel without the profile", want: ResultUnconfined, label: "unconfined",
+			host: installHost{restrict: restrictedKernel, env: []string{"NAKAMA_STUB_ATTR=legacy", "NAKAMA_STUB_LABEL=unconfined"}}},
+		{name: "profile not attached, under xtrace like the user-data", want: ResultUnconfined, label: "unconfined",
+			host: installHost{restrict: restrictedKernel, xtrace: true, env: []string{"NAKAMA_STUB_LABEL=unconfined"}}},
+		{name: "profile attached, under xtrace like the user-data", want: ResultReady,
+			host: installHost{restrict: restrictedKernel, xtrace: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := runInstallScriptOn(t, InstallScript(), tc.host)
+			if got := r.result(); got != tc.want {
+				t.Fatalf("%s=%q, want %q:\n%s", ResultMarker, got, tc.want, r.out)
+			}
+			if !r.called("systemctl show -p MainPID --value kirocrew.service") {
+				t.Errorf("the gateway PID must come from systemd; calls %q", r.log)
+			}
+			if !strings.Contains(r.out, "nakama-fragment-returned") {
+				t.Errorf("the fragment must return to its caller:\n%s", r.out)
+			}
+			if strings.Contains(r.out, "null byte") {
+				t.Errorf("the NUL in the label must be removed before bash reads it:\n%s", r.out)
+			}
+			if tc.want == ResultReady {
+				if strings.Contains(r.out, "WARNING") || !strings.Contains(r.out, "nakama: Kiro CLI and Kiro Crew ready") {
+					t.Errorf("want the ready message and no warning:\n%s", r.out)
+				}
+				return
+			}
+			cause := "runs without the kirocrew-userns AppArmor profile (label: " + tc.label + ")"
+			for _, w := range []string{cause, "refuses to start agents", theFix, "kirocrew doctor", cannotStart} {
+				if !strings.Contains(r.out, w) {
+					t.Errorf("the output lacks %q:\n%s", w, r.out)
+				}
+			}
+			if strings.Index(r.out, cause) > strings.Index(r.out, cannotStart) {
+				t.Errorf("the cause and the fix must come before the WARNING:\n%s", r.out)
+			}
+			if strings.Contains(r.out, "Kiro CLI and Kiro Crew ready") || strings.Contains(r.out, setupFailed) {
+				t.Errorf("an unconfined gateway is neither ready nor a failed setup:\n%s", r.out)
+			}
+		})
+	}
+}
+
+// TestInstallScriptDetectsTheProfileKirocrewSkipped is the counterpart of
+// TestInstallScriptRegressionIssue79 for Issue #149: without the chmod,
+// the (0.14.3) service install skips the profile, warns and exits 0, as
+// on the instance in the Issue. The check, not the exit status, has to
+// catch it. This proves the harness reproduces the real failure, so the
+// passing tests above are meaningful.
+func TestInstallScriptDetectsTheProfileKirocrewSkipped(t *testing.T) {
+	broken := strings.Replace(InstallScript(), `chmod -R go-w "$HOME/.kiro"`, `true`, 1)
+	if broken == InstallScript() {
+		t.Fatal("the chmod is not in the script; update this test")
+	}
+	r := runInstallScriptOn(t, broken, installHost{preinstalled: true, restrict: restrictedKernel})
+	if !r.called("service installed, profile skipped") || !strings.Contains(r.out, "Warning: AppArmor profile not installed") {
+		t.Fatalf("the stub no longer models a service install that skips the profile; calls %q:\n%s", r.log, r.out)
+	}
+	if got := r.result(); got != ResultUnconfined {
+		t.Errorf("%s=%q, want %q:\n%s", ResultMarker, got, ResultUnconfined, r.out)
+	}
+	if strings.Contains(r.out, "Kiro CLI and Kiro Crew ready") || !strings.Contains(r.out, cannotStart) {
+		t.Errorf("a skipped profile must be reported, not called ready:\n%s", r.out)
+	}
+}
+
+// TestInstallScriptSkipsTheCheckWithoutTheRestriction: without
+// kernel.apparmor_restrict_unprivileged_userns=1 the gateway needs no
+// profile, so systemd is not even asked.
+func TestInstallScriptSkipsTheCheckWithoutTheRestriction(t *testing.T) {
+	for _, restrict := range []string{"", "0"} {
+		r := runInstallScriptOn(t, InstallScript(), installHost{restrict: restrict, env: []string{"NAKAMA_STUB_LABEL=unconfined"}})
+		if got := r.result(); got != ResultReady {
+			t.Errorf("sysctl %q: %s=%q, want %q:\n%s", restrict, ResultMarker, got, ResultReady, r.out)
+		}
+		if r.called("systemctl") || strings.Contains(r.out, "WARNING") {
+			t.Errorf("sysctl %q: no check and no warning expected; calls %q:\n%s", restrict, r.log, r.out)
+		}
+	}
+}
+
+// TestInstallScriptWaitsForTheGatewayPID: systemd reports MainPID=0 (or
+// nothing) while the service is still starting; the check asks again.
+func TestInstallScriptWaitsForTheGatewayPID(t *testing.T) {
+	r := runInstallScriptOn(t, InstallScript(), installHost{restrict: restrictedKernel, mainPIDQueue: []string{"0", "0"}})
+	if got := r.result(); got != ResultReady {
+		t.Fatalf("%s=%q, want %q:\n%s", ResultMarker, got, ResultReady, r.out)
+	}
+	if n := r.count("systemctl show"); n != 3 {
+		t.Errorf("systemctl show ran %d times, want 3 (0, 0, then the PID); calls %q", n, r.log)
+	}
+	if n := r.count("sleep 1"); n != 2 {
+		t.Errorf("slept %d times, want 2; calls %q", n, r.log)
+	}
+}
+
+// TestInstallScriptReportsAGatewayThatDoesNotRun: when the service never
+// gets a process, the check gives up after 10 tries and the install is
+// reported as failed.
+func TestInstallScriptReportsAGatewayThatDoesNotRun(t *testing.T) {
+	r := runInstallScriptOn(t, InstallScript(), installHost{restrict: restrictedKernel, env: []string{"NAKAMA_STUB_GATEWAY=down"}})
+	if got := r.result(); got != ResultFailed {
+		t.Fatalf("%s=%q, want %q:\n%s", ResultMarker, got, ResultFailed, r.out)
+	}
+	if n := r.count("systemctl show"); n != 10 {
+		t.Errorf("systemctl show ran %d times, want 10", n)
+	}
+	if n := r.count("sleep 1"); n != 9 {
+		t.Errorf("slept %d times, want 9 (none after the last try)", n)
+	}
+	for _, w := range []string{"the Kiro Crew gateway (kirocrew.service) is not running", setupFailed, "nakama-fragment-returned"} {
+		if !strings.Contains(r.out, w) {
+			t.Errorf("the output lacks %q:\n%s", w, r.out)
+		}
 	}
 }

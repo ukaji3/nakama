@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ukaji3/nakama/internal/awsx"
 	"github.com/ukaji3/nakama/internal/kiro"
 )
 
@@ -254,5 +255,65 @@ func TestSetupBodyMakesTempReadableForUbuntu(t *testing.T) {
 		if strings.Contains(body, "chmod +x") {
 			t.Errorf("%s branch must use an explicit mode, not chmod +x (0711 keeps the file unreadable):\n%s", name, body)
 		}
+	}
+}
+
+// TestProvisionReportsTheKiroPresetResult: the kiro preset never fails
+// its own step, so Provision reads the NAKAMA_KIRO line it prints
+// (Issue #149). Not parallel: captureLogs swaps the global logger.
+func TestProvisionReportsTheKiroPresetResult(t *testing.T) {
+	steps := func(lines ...string) string {
+		return strings.Join(append(append([]string{`NAKAMA_STEP_BEGIN "preset:kiro"`}, lines...), `NAKAMA_STEP_OK "preset:kiro"`), "\n") + "\n"
+	}
+	for _, tc := range []struct {
+		name    string
+		spec    ProvisionSpec
+		stdout  string
+		wantErr []string // substrings of the error; nil = success
+		wantLog bool     // a warning that the result is unknown
+	}{
+		{name: "ready", spec: ProvisionSpec{Preset: "kiro"}, stdout: steps("nakama: Kiro CLI and Kiro Crew ready", "NAKAMA_KIRO=ready")},
+		{name: "unconfined", spec: ProvisionSpec{Preset: "kiro"}, stdout: steps("NAKAMA_KIRO=unconfined"),
+			wantErr: []string{"provision dev01: Kiro Crew is installed, but its gateway runs without the kirocrew-userns AppArmor profile",
+				"refuses to start agents",
+				"nakama aws shell dev01 'chmod -R go-w ~/.kiro && kirocrew service install'",
+				"kirocrew doctor", ProvisionLogPath}},
+		{name: "failed", spec: ProvisionSpec{Preset: "kiro"}, stdout: steps("NAKAMA_KIRO=failed"),
+			wantErr: []string{"provision dev01: the Kiro CLI / Kiro Crew setup failed", ProvisionLogPath}},
+		{name: "a later step cannot change the result", spec: ProvisionSpec{Preset: "kiro", Dotfiles: "https://x/df.git"},
+			stdout: steps("NAKAMA_KIRO=ready") + "NAKAMA_KIRO=failed\n"},
+		{name: "no line: the output was cut", spec: ProvisionSpec{Preset: "kiro"}, stdout: steps("x"), wantLog: true},
+		{name: "without the kiro preset the line means nothing", spec: ProvisionSpec{Dotfiles: "https://x/df.git"},
+			stdout: "NAKAMA_KIRO=failed\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			logs := captureLogs(t)
+			f := newFakeKirocrewSSM(map[string]string{ssmInstanceIDPath("dev01"): "i-1"})
+			f.stdout = tc.stdout
+			res, err := (&Service{clients: &awsx.Clients{SSM: f}}).Provision(context.Background(), "dev01", tc.spec)
+			if res == nil {
+				t.Fatalf("Provision returned no result: %v", err)
+			}
+			if tc.wantErr == nil {
+				if err != nil || res.Failed || res.Err != "" {
+					t.Fatalf("want success, got err %v, result %+v", err, res)
+				}
+			} else {
+				if err == nil || !res.Failed {
+					t.Fatalf("want a failure, got err %v, result %+v", err, res)
+				}
+				for _, w := range tc.wantErr {
+					if !strings.Contains(err.Error(), w) {
+						t.Errorf("error %q lacks %q", err, w)
+					}
+				}
+				if res.Err == "" || !strings.Contains(err.Error(), res.Err) {
+					t.Errorf("ProvisionResult.Err %q must carry the reason of %q", res.Err, err)
+				}
+			}
+			if got := strings.Contains(logs.String(), "the kiro preset reported no result"); got != tc.wantLog {
+				t.Errorf("warning about an unknown result logged = %v, want %v:\n%s", got, tc.wantLog, logs)
+			}
+		})
 	}
 }
