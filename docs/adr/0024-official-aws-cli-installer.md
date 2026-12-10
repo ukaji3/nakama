@@ -40,9 +40,10 @@ nakama が root で行う処理 (作成時のパスワードの取得と版の�
 ### `nakama aws update`
 
 - **AWS CLI**: 公式版があれば、インストールスクリプトを再実行して更新する。失敗は update の失敗にする (code-server と同じ)。公式版が無ければ (snap) 何もしない。
-- **Kiro Crew**: `~/.local/bin/kirocrew` があれば、ubuntu で `kirocrew update` を実行し、成功したら `kirocrew restart` を実行する。出力は捨てる (restart がトークン付きの URL を表示するため)。失敗しても update は失敗にせず、警告を出す。OS と code-server の更新はその時点で終わっているからである。
+- **Kiro Crew**: `~/.local/bin/kirocrew` があれば、ubuntu で `kirocrew update` を実行し、成功したら `kirocrew service install` を実行する。その後、gateway が AppArmor プロファイル `kirocrew-userns` の下で動いているかを確かめる。kirocrew の出力は捨てる (`kirocrew restart` がトークン付きの URL を表示するように、トークンを含むことがあるため)。失敗しても、プロファイルが無くても、update は失敗にせず、警告を出す。OS と code-server の更新はその時点で終わっているからである。
+  - 当初は `kirocrew update` の後に `kirocrew restart` を実行していた。restart はプロファイルを付け直さず、service install もプロファイルを付けられなかったときに exit 0 で終わるので、エージェントを起動できない gateway が「updated」と報告されていた。そのため restart を service install に替え、gateway のラベルを確かめるようにした (Issue #147、#149。design.md §8.9、§8.18)。
 - **出力**: 詳しい出力はインスタンスの `/var/log/nakama-update.log` に書き、Run Command の stdout には結果の印 (`NAKAMA_REBOOT_REQUIRED`、`NAKAMA_AWSCLI`、`NAKAMA_KIROCREW`) だけを出す。失敗したときは、ログの末尾を stderr に出す。
-- 結果に `aws_cli_version` と `kiro_crew` (`updated` か `failed`) を加え、要約の行に表示する。
+- 結果に `aws_cli_version` と `kiro_crew` (`updated` か `failed`。Issue #149 で `unconfined` を加えた) を加え、要約の行に表示する。
 
 ### 既存のインスタンス
 

@@ -156,7 +156,7 @@ nakama aws update dev01 --keep 5 --yes    # 自動バックアップを 5 世代
 <ol class="steps" role="list">
   <li><p><strong>バックアップを自動取得</strong>します (失敗しても戻せるようにするため)。</p></li>
   <li><p>停止していた場合は<strong>起動</strong>します。</p></li>
-  <li><p>OS のパッケージ更新 (<code>apt dist-upgrade</code> 相当) と code-server の最新版導入を実行します。続いて AWS CLI を最新にし、Kiro Crew があれば <code>kirocrew update</code> と <code>kirocrew restart</code> を実行します。詳しい記録は、環境の中の <code>/var/log/nakama-update.log</code> に残ります。</p></li>
+  <li><p>OS のパッケージ更新 (<code>apt dist-upgrade</code> 相当) と code-server の最新版導入を実行します。続いて AWS CLI を最新にし、Kiro Crew があれば <code>kirocrew update</code> と <code>kirocrew service install</code> を実行し、Kiro Crew がエージェントを起動できる状態かを確かめます。詳しい記録は、環境の中の <code>/var/log/nakama-update.log</code> に残ります。</p></li>
   <li><p>更新の内容によって<strong>再起動</strong>が必要な場合は再起動します。</p></li>
   <li><p>元の電源状態に戻します (もともと停止していた環境は、また停止します)。</p></li>
 </ol>
@@ -168,7 +168,7 @@ nakama aws update dev01 --keep 5 --yes    # 自動バックアップを 5 世代
 
 <div class="callout warn" role="note">
   <span class="title">Kiro Crew は再起動します</span>
-  <p>更新の最後に Kiro Crew を再起動するので、動いているセッションは切れます。Kiro Crew の更新に失敗しても、ほかの更新は終わっているので <code>update</code> は成功として終わり、警告を表示します。そのときは <code>nakama aws shell dev01</code> で入り、<code>kirocrew update</code> を実行して原因を確かめてください。</p>
+  <p>更新の最後に Kiro Crew を再起動するので、動いているセッションは切れます。Kiro Crew の更新に失敗しても、ほかの更新は終わっているので <code>update</code> は成功として終わり、警告を表示します。そのときは <code>nakama aws shell dev01</code> で入り、<code>kirocrew update</code> を実行して原因を確かめてください。Kiro Crew がエージェントを起動できない状態 (AppArmor のプロファイルが付いていない状態) のときも、<code>update</code> は成功として終わり、警告と、直すためのコマンドを表示します。</p>
 </div>
 
 <div class="callout note" role="note">
