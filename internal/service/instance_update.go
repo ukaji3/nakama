@@ -17,6 +17,7 @@ import (
 	"github.com/ukaji3/nakama/internal/awscli"
 	"github.com/ukaji3/nakama/internal/awshelper"
 	"github.com/ukaji3/nakama/internal/config"
+	"github.com/ukaji3/nakama/internal/kiro"
 	"github.com/ukaji3/nakama/internal/userdata"
 )
 
@@ -39,16 +40,25 @@ type UpdateResult struct {
 	// instance has the official install (Issue #101). Instances created
 	// before that keep their snap, which nakama does not touch.
 	AWSCLIVersion string `json:"aws_cli_version,omitempty"`
-	// KiroCrew is "updated" or "failed" when the instance has Kiro Crew,
-	// and empty when it has none (--no-kiro). A failure does not fail
-	// the update.
+	// KiroCrew is "updated", "unconfined" or "failed" when the instance
+	// has Kiro Crew, and empty when it has none (--no-kiro). Neither
+	// "unconfined" nor "failed" fails the update.
 	KiroCrew string `json:"kiro_crew,omitempty"`
 }
 
 // Kiro Crew update outcomes in UpdateResult.KiroCrew.
 const (
+	// KiroCrewUpdated: updated, and the gateway runs and can start
+	// agents.
 	KiroCrewUpdated = "updated"
-	KiroCrewFailed  = "failed"
+	// KiroCrewUnconfined: updated, but the gateway runs without the
+	// kirocrew-userns AppArmor profile on a kernel that restricts
+	// unprivileged user namespaces, so it refuses to start agents
+	// (Issue #149).
+	KiroCrewUnconfined = "unconfined"
+	// KiroCrewFailed: kirocrew update or kirocrew service install
+	// failed, or the gateway is not running afterwards.
+	KiroCrewFailed = "failed"
 )
 
 // Update brings an existing instance up to date: it takes a pre-update
@@ -172,8 +182,13 @@ func (s *Service) Update(ctx context.Context, in UpdateInput) (*UpdateResult, er
 		return res, fmt.Errorf("update command: %w", runErr)
 	}
 	applyToolMarkers(res, stdout)
-	if res.KiroCrew == KiroCrewFailed {
-		slog.Warn("update: kirocrew update or restart failed", "instance", in.Name, "log", updateLogPath)
+	switch res.KiroCrew {
+	case KiroCrewFailed:
+		slog.Warn("update: kirocrew update or kirocrew service install failed, or the gateway did not start",
+			"instance", in.Name, "log", updateLogPath)
+	case KiroCrewUnconfined:
+		slog.Warn("update: the Kiro Crew gateway runs without the kirocrew-userns AppArmor profile",
+			"instance", in.Name, "log", updateLogPath)
 	}
 
 	if kind == instanceKindBare {
@@ -201,7 +216,7 @@ func rebootRequired(commandStdout string) bool {
 func applyToolMarkers(res *UpdateResult, commandStdout string) {
 	res.AWSCLIVersion = updateMarker(commandStdout, "NAKAMA_AWSCLI")
 	switch k := updateMarker(commandStdout, "NAKAMA_KIROCREW"); k {
-	case KiroCrewUpdated, KiroCrewFailed:
+	case KiroCrewUpdated, KiroCrewUnconfined, KiroCrewFailed:
 		res.KiroCrew = k
 	}
 }
@@ -247,27 +262,46 @@ set -x
 //
 //   - The AWS CLI: AWS's install script, run again, updates in place.
 //     A failure fails the update, as a failed code-server update does.
-//   - Kiro Crew: `kirocrew update`, then `kirocrew restart` so the
-//     gateway runs the new version. The output is discarded, not logged:
-//     restart prints a dashboard URL with an access token. A failure only
-//     warns (the OS and code-server are updated by then), and the result
-//     goes to the caller as NAKAMA_KIROCREW=updated|failed.
+//   - Kiro Crew: `kirocrew update`, then `kirocrew service install`
+//     (Issue #147), which rewrites the unit, attaches Kiro Crew's
+//     AppArmor profile again and restarts the gateway on the new
+//     version; `kirocrew restart`, used before, only restarted it.
+//     ~/.kiro is tightened first, as in internal/kiro/install.sh (when
+//     it exists: a Kiro Crew installed some other way may not have it).
+//     service install exits 0 even when it could not attach the
+//     profile, so the gateway is then checked with
+//     internal/kiro.ConfinementCheckScript (Issue #149). The kirocrew
+//     output is discarded, not logged: it can carry a dashboard URL
+//     with an access token (restart prints one). A failure only warns
+//     (the OS and code-server are updated by then), and the result goes
+//     to the caller as NAKAMA_KIROCREW=updated|unconfined|failed.
 //
 // The NAKAMA_AWSCLI marker carries the AWS CLI version afterwards.
-var updateToolsScript = awscli.InstallScript() + `
+var updateToolsScript = awscli.InstallScript() + kiro.ConfinementCheckScript() + `
 if [ -x ` + awscli.InstalledBin + ` ]; then
   nakama_install_awscli
   echo "NAKAMA_AWSCLI=$(sudo -u ubuntu env -i PATH=/usr/bin:/bin HOME=/nonexistent ` + awscli.InstalledBin + ` --version 2>&1 | awk '{print $1}' | cut -d/ -f2)" >&3
 fi
 
 if [ -x /home/ubuntu/.local/bin/kirocrew ]; then
-  if sudo -u ubuntu -H bash -lc 'set -e; export PATH="$HOME/.local/bin:$PATH"; kirocrew update; kirocrew restart' >/dev/null 2>&1; then
-    echo "nakama: Kiro Crew updated and restarted"
-    echo "NAKAMA_KIROCREW=updated" >&3
-  else
-    echo "nakama: WARNING kirocrew update or kirocrew restart failed; run them as ubuntu to see why"
-    echo "NAKAMA_KIROCREW=failed" >&3
+  nakama_kirocrew_result=failed
+  if sudo -u ubuntu -H bash -lc 'set -e; export PATH="$HOME/.local/bin:$PATH"; kirocrew update; if [ -d "$HOME/.kiro" ]; then chmod -R go-w "$HOME/.kiro"; fi; kirocrew service install' >/dev/null 2>&1; then
+    nakama_kirocrew_rc=0
+    nakama_kirocrew_confinement_check || nakama_kirocrew_rc=$?
+    case "${nakama_kirocrew_rc}" in
+      0) nakama_kirocrew_result=updated ;;
+      1) nakama_kirocrew_result=unconfined ;;
+    esac
   fi
+  case "${nakama_kirocrew_result}" in
+    updated)
+      echo "nakama: Kiro Crew updated and restarted" ;;
+    unconfined)
+      echo "nakama: WARNING Kiro Crew was updated, but its gateway cannot start agents (see above)" ;;
+    *)
+      echo "nakama: WARNING kirocrew update or kirocrew service install failed, or the gateway did not start; run them as ubuntu to see why" ;;
+  esac
+  echo "NAKAMA_KIROCREW=${nakama_kirocrew_result}" >&3
 fi
 `
 

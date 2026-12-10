@@ -126,11 +126,14 @@ func runUpdateScript(t *testing.T, script string, env []string, prepare func(hom
 	callLog := filepath.Join(dir, "calls.log")
 
 	// One pass, so a temporary directory under /home/ubuntu/ is not
-	// redirected a second time.
+	// redirected a second time. /proc, which the Kiro Crew gateway check
+	// reads, goes to an empty directory unless prepare fills it, so the
+	// AppArmor settings of the host never matter.
 	s := strings.NewReplacer(
 		updateLogPath, logPath,
 		"/var/run/reboot-required", rebootFlag,
 		"/home/ubuntu/", home+"/",
+		"/proc/", filepath.Join(dir, "proc")+"/",
 	).Replace(script)
 	cmd := exec.Command("bash", "-c", s)
 	cmd.Env = append(append(os.Environ(),
@@ -308,15 +311,16 @@ func TestUpdateScriptUpdatesTheAWSCLIAndKiroCrew(t *testing.T) {
 			if got := updateMarker(r.stdout, "NAKAMA_AWSCLI"); got != "2.99.1" {
 				t.Errorf("NAKAMA_AWSCLI = %q, want the version after the update (2.99.1); stdout %q", got, r.stdout)
 			}
-			// kirocrew update, then restart, both as ubuntu, in that order.
+			// kirocrew update, then service install (Issue #147), both as
+			// ubuntu, in that order.
 			var kc []string
 			for _, c := range r.calls {
 				if strings.HasPrefix(c, "kirocrew ") {
 					kc = append(kc, c)
 				}
 			}
-			if len(kc) != 2 || !strings.HasPrefix(kc[0], "kirocrew update HOME="+r.home) || !strings.HasPrefix(kc[1], "kirocrew restart HOME="+r.home) {
-				t.Errorf("want kirocrew update then restart as ubuntu; got %q", kc)
+			if len(kc) != 2 || !strings.HasPrefix(kc[0], "kirocrew update HOME="+r.home) || !strings.HasPrefix(kc[1], "kirocrew service install HOME="+r.home) {
+				t.Errorf("want kirocrew update then kirocrew service install as ubuntu; got %q", kc)
 			}
 			if updateMarker(r.stdout, "NAKAMA_KIROCREW") != KiroCrewUpdated {
 				t.Errorf("stdout %q lacks NAKAMA_KIROCREW=updated", r.stdout)
@@ -362,7 +366,7 @@ func TestUpdateScriptLeavesOlderInstancesAlone(t *testing.T) {
 // TestUpdateScriptKiroCrewFailureOnlyWarns: the OS and code-server are
 // updated by then, so a failing kirocrew does not fail the update.
 func TestUpdateScriptKiroCrewFailureOnlyWarns(t *testing.T) {
-	for _, failOn := range []string{"update", "restart"} {
+	for _, failOn := range []string{"update", "service"} {
 		r := runUpdateScript(t, buildUpdateScript("ap-northeast-1", "dev01", "/v"), nil, kiroCrew(t, failOn))
 		if r.exitErr != nil {
 			t.Fatalf("kirocrew %s failing must not fail the update: %v\n%s", failOn, r.exitErr, r.stderr)
@@ -370,10 +374,10 @@ func TestUpdateScriptKiroCrewFailureOnlyWarns(t *testing.T) {
 		if updateMarker(r.stdout, "NAKAMA_KIROCREW") != KiroCrewFailed || !strings.Contains(r.stdout, "NAKAMA_REBOOT_REQUIRED=0") {
 			t.Errorf("kirocrew %s: stdout %q, want NAKAMA_KIROCREW=failed and the reboot marker", failOn, r.stdout)
 		}
-		if failOn == "update" && r.called("kirocrew restart") {
-			t.Errorf("restart must not run after a failed update; calls %q", r.calls)
+		if failOn == "update" && r.called("kirocrew service") {
+			t.Errorf("service install must not run after a failed update; calls %q", r.calls)
 		}
-		if !strings.Contains(r.log, "WARNING kirocrew update or kirocrew restart failed") {
+		if !strings.Contains(r.log, "WARNING kirocrew update or kirocrew service install failed") {
 			t.Errorf("the log should carry the warning")
 		}
 	}

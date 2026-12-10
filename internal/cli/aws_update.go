@@ -24,15 +24,19 @@ func newAWSUpdateCommand() *cobra.Command {
   3. Runs ` + "`apt-get update && apt-get dist-upgrade -y`" + `, installs the
      latest code-server, updates the AWS CLI (when it was installed with
      AWS's installer; instances created before nakama did that keep their
-     snap) and runs ` + "`kirocrew update`" + ` and ` + "`kirocrew restart`" + ` (when Kiro Crew
-     is installed), via SSM Run Command. The full output is in
-     /var/log/nakama-update.log on the instance.
+     snap) and, when Kiro Crew is installed, runs ` + "`kirocrew update`" + ` and
+     ` + "`kirocrew service install`" + `, which also attaches Kiro Crew's AppArmor
+     profile again and restarts it. All of this runs via SSM Run Command;
+     the full output is in /var/log/nakama-update.log on the instance.
   4. Reboots only if a kernel/library update requires it (was-running case).
   5. Restores the instance's original power state (stops it again if it
      was stopped), even if the update fails.
 
 A failed Kiro Crew update does not fail the command; it is reported as a
-warning. Restarting Kiro Crew ends its running sessions.`,
+warning. So is a Kiro Crew gateway that runs without its AppArmor profile
+on a kernel that restricts user namespaces (it cannot start agents then);
+the warning names the command that fixes it. Restarting Kiro Crew ends
+its running sessions.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := withCancel(cmd)
@@ -60,10 +64,8 @@ warning. Restarting Kiro Crew ends its running sessions.`,
 				return err
 			}
 
-			if out.KiroCrew == service.KiroCrewFailed {
-				_, _ = fmt.Fprintf(cmd.ErrOrStderr(),
-					"warning: kirocrew update or kirocrew restart failed on %s; run them there as ubuntu "+
-						"(\"nakama aws shell %s\") to see why\n", name, name)
+			if w := kiroCrewUpdateWarning(name, out.KiroCrew); w != "" {
+				_, _ = fmt.Fprint(cmd.ErrOrStderr(), w)
 			}
 			return renderOutput(cmd.OutOrStdout(), global.Output, out, updateSummary(name, out))
 		},
@@ -86,6 +88,8 @@ func updateSummary(name string, out *service.UpdateResult) string {
 	switch out.KiroCrew {
 	case service.KiroCrewUpdated:
 		parts = append(parts, "Kiro Crew updated and restarted")
+	case service.KiroCrewUnconfined:
+		parts = append(parts, "Kiro Crew updated but CANNOT START AGENTS")
 	case service.KiroCrewFailed:
 		parts = append(parts, "Kiro Crew update FAILED")
 	}
@@ -97,6 +101,24 @@ func updateSummary(name string, out *service.UpdateResult) string {
 		msg += " [kernel update applies on next start]"
 	}
 	return msg
+}
+
+// kiroCrewUpdateWarning is the stderr warning for a Kiro Crew update
+// that did not end in a gateway that can start agents, or "". Pure
+// function: unit-tested.
+func kiroCrewUpdateWarning(name, result string) string {
+	switch result {
+	case service.KiroCrewFailed:
+		return fmt.Sprintf("warning: kirocrew update or kirocrew service install failed on %s, or its gateway did not start; "+
+			"run them there as ubuntu (\"nakama aws shell %s\") to see why\n", name, name)
+	case service.KiroCrewUnconfined:
+		return fmt.Sprintf("warning: Kiro Crew on %s was updated, but its gateway runs without the kirocrew-userns AppArmor profile, "+
+			"so it refuses to start agents, Apps and MCP servers. Fix it with:\n"+
+			"  nakama aws shell %s 'chmod -R go-w ~/.kiro && kirocrew service install'\n"+
+			"and run kirocrew doctor there if that does not help (details: /var/log/nakama-update.log on the instance)\n",
+			name, name)
+	}
+	return ""
 }
 
 // confirmUpdate prompts before an update, which is disruptive (apt
