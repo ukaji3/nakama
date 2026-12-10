@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"os"
 	"sort"
@@ -37,7 +38,9 @@ type ProvisionResult struct {
 	Name string `json:"name"`
 	// Steps are the steps that were requested, in execution order.
 	Steps []string `json:"steps"`
-	// Failed is true when the remote script reported a failing step.
+	// Failed is true when the remote script reported a failing step,
+	// or when the kiro preset reported that Kiro Crew is not usable
+	// (Issue #149).
 	Failed bool `json:"failed,omitempty"`
 	// Err carries the failure reason (transport or step failure).
 	Err string `json:"error,omitempty"`
@@ -146,7 +149,35 @@ func (s *Service) Provision(ctx context.Context, name string, p ProvisionSpec) (
 		res.Err = fmt.Sprintf("step %q failed", step)
 		return res, fmt.Errorf("provision %s: step %q failed (see %s on the instance)", name, step, ProvisionLogPath)
 	}
+	if p.Preset == "kiro" {
+		switch result := updateMarker(stdout, kiro.ResultMarker); result {
+		case kiro.ResultReady:
+		case kiro.ResultFailed, kiro.ResultUnconfined:
+			res.Failed = true
+			res.Err = kiroPresetProblem(name, result)
+			return res, fmt.Errorf("provision %s: %s (see %s on the instance)", name, res.Err, ProvisionLogPath)
+		default:
+			// The line is missing when GetCommandInvocation cut the
+			// output (it returns the first 24,000 characters). The
+			// outcome is then unknown, not a failure.
+			slog.Warn("provision: the kiro preset reported no result; check the log on the instance",
+				"name", name, "log", ProvisionLogPath)
+		}
+	}
 	return res, nil
+}
+
+// kiroPresetProblem describes a kiro preset run that did not end ready.
+// The install fragment never fails its own step (it must not abort the
+// user-data it is also part of), so its step looks OK even then and the
+// NAKAMA_KIRO line is the only report (Issue #149).
+func kiroPresetProblem(name, result string) string {
+	if result == kiro.ResultUnconfined {
+		return "Kiro Crew is installed, but its gateway runs without the kirocrew-userns AppArmor profile, " +
+			"so it refuses to start agents, Apps and MCP servers; fix it with: nakama aws shell " + name +
+			" 'chmod -R go-w ~/.kiro && kirocrew service install' (and run kirocrew doctor there if that does not help)"
+	}
+	return "the Kiro CLI / Kiro Crew setup failed"
 }
 
 // provisionStepNames lists the requested steps in execution order:

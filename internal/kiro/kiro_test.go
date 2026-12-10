@@ -24,10 +24,12 @@ func commandLineIndex(script, substr string) int {
 
 // TestInstallScriptStepOrder pins the sequence the install has to
 // follow. The chmod in particular must come between the Crew install
-// (which creates ~/.kiro) and the service install (which refuses to
-// place its AppArmor profile while that tree is group-writable).
+// (which creates ~/.kiro) and the service install (which skips its
+// AppArmor profile while that tree is group-writable). It reads
+// install.sh alone: the confinement check in front of it quotes
+// `kirocrew service install` in its advice.
 func TestInstallScriptStepOrder(t *testing.T) {
-	s := InstallScript()
+	s := installScript
 	steps := []string{
 		`curl -fsSL https://cli.kiro.dev/install | bash`,
 		`"$HOME/.local/bin/kiro-cli" crew -y -- --version`,
@@ -51,12 +53,12 @@ func TestInstallScriptStepOrder(t *testing.T) {
 // constraint as its own test, so a future edit that drops the chmod
 // fails with the reason attached.
 func TestInstallScriptTightensKiroBeforeServiceInstall(t *testing.T) {
-	s := InstallScript()
+	s := installScript // install.sh alone, as in TestInstallScriptStepOrder
 	chmodAt := commandLineIndex(s, `chmod -R go-w "$HOME/.kiro"`)
 	serviceAt := commandLineIndex(s, "kirocrew service install")
 	if chmodAt < 0 {
 		t.Fatal("~/.kiro must be made non-group-writable: `kirocrew service install` " +
-			"refuses to install its AppArmor profile otherwise")
+			"skips its AppArmor profile otherwise")
 	}
 	if serviceAt < 0 {
 		t.Fatal("the gateway service install step is missing")
