@@ -226,7 +226,7 @@ func (s *Store) Save(d *Data) error {
 	}
 	// MkdirAll leaves pre-existing directories untouched; enforce the
 	// expected permission either way.
-	if err := os.Chmod(dir, dirPerm); err != nil {
+	if err := os.Chmod(dir, dirPerm); err != nil { // #nosec G302 -- a directory needs the x bit; 0700 is owner-only
 		return fmt.Errorf("chmod nakama config dir %s: %w", dir, err)
 	}
 
