@@ -156,9 +156,14 @@ func runInstallScript(t *testing.T, script string, preinstalled bool) installRun
 	}
 	logPath := filepath.Join(dir, "calls.log")
 
-	// The fragment hard-codes /home/ubuntu for ~/.bashrc; point it at the
-	// fake home so the test never touches the real file system.
-	fragment := strings.ReplaceAll(script, "/home/ubuntu/", home+"/")
+	// The fragment hard-codes /home/ubuntu for ~/.bashrc and reads /proc
+	// for the gateway check; point both into the test directory so the
+	// test never touches the real file system or depends on the AppArmor
+	// settings of the host (an empty fake /proc: no userns restriction).
+	fragment := strings.NewReplacer(
+		"/home/ubuntu/", home+"/",
+		"/proc/", filepath.Join(dir, "proc")+"/",
+	).Replace(script)
 	wrapped := "set -euo pipefail\n" + fragment + "\necho nakama-fragment-returned\n"
 	cmd := exec.Command("bash", "-c", wrapped)
 	cmd.Env = append(os.Environ(),
