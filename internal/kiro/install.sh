@@ -27,8 +27,10 @@ if sudo -u ubuntu -H bash -lc '
 
     echo "nakama: installing Kiro CLI"
     # pipefail matters here: without it a failed download would feed an
-    # empty script to bash, which exits 0 and installs nothing.
-    curl -fsSL https://cli.kiro.dev/install | bash
+    # empty script to bash, which exits 0 and installs nothing. --force:
+    # without a terminal the installer refuses to replace an existing
+    # kiro-cli, which made every `provision --preset kiro` re-run fail.
+    curl -fsSL https://cli.kiro.dev/install | bash -s -- --force
 
     echo "nakama: installing Kiro Crew"
     # `kiro-cli crew` installs Kiro Crew when it is missing and then runs

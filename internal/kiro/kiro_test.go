@@ -31,7 +31,7 @@ func commandLineIndex(script, substr string) int {
 func TestInstallScriptStepOrder(t *testing.T) {
 	s := installScript
 	steps := []string{
-		`curl -fsSL https://cli.kiro.dev/install | bash`,
+		`curl -fsSL https://cli.kiro.dev/install | bash -s -- --force`,
 		`"$HOME/.local/bin/kiro-cli" crew -y -- --version`,
 		`chmod -R go-w "$HOME/.kiro"`,
 		`kirocrew service install`,
@@ -133,7 +133,7 @@ func TestInstallScriptFragmentContract(t *testing.T) {
 func TestInstallScriptUsesPipefailForTheDownload(t *testing.T) {
 	s := InstallScript()
 	pipefailAt := strings.Index(s, "set -euo pipefail")
-	curlAt := strings.Index(s, "curl -fsSL https://cli.kiro.dev/install | bash")
+	curlAt := strings.Index(s, "curl -fsSL https://cli.kiro.dev/install | bash -s -- --force")
 	if pipefailAt < 0 || curlAt < 0 || pipefailAt > curlAt {
 		t.Error("pipefail must be in effect before the piped installer download")
 	}
