@@ -138,7 +138,7 @@ func TestBuildProvisionScriptPresetKiro(t *testing.T) {
 	}
 	for _, want := range []string{
 		"cli.kiro.dev/install",
-		"crew -y -- --version",
+		"download.crew.kiro.dev/cli.sh",
 		"kirocrew service install",
 		"sudo -u ubuntu -H",
 	} {
