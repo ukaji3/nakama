@@ -156,14 +156,14 @@ nakama aws update dev01 --keep 5 --yes    # 自動バックアップを 5 世代
 <ol class="steps" role="list">
   <li><p><strong>バックアップを自動取得</strong>します (失敗しても戻せるようにするため)。</p></li>
   <li><p>停止していた場合は<strong>起動</strong>します。</p></li>
-  <li><p>OS のパッケージ更新 (<code>apt dist-upgrade</code> 相当) と code-server の最新版導入を実行します。続いて AWS CLI を最新にし、Kiro Crew があれば <code>kirocrew update</code> と <code>kirocrew service install</code> を実行し、Kiro Crew がエージェントを起動できる状態かを確かめます。詳しい記録は、環境の中の <code>/var/log/nakama-update.log</code> に残ります。</p></li>
+  <li><p>OS のパッケージ更新 (<code>apt dist-upgrade</code> 相当) と code-server の最新版導入を実行します。続いて AWS CLI を最新にし、Kiro CLI があれば <code>kiro-cli update</code> で最新にします。Kiro Crew があれば <code>kirocrew update</code> と <code>kirocrew service install</code> を実行し、Kiro Crew がエージェントを起動できる状態かを確かめます。詳しい記録は、環境の中の <code>/var/log/nakama-update.log</code> に残ります。</p></li>
   <li><p>更新の内容によって<strong>再起動</strong>が必要な場合は再起動します。</p></li>
   <li><p>元の電源状態に戻します (もともと停止していた環境は、また停止します)。</p></li>
 </ol>
 
 <div class="callout note" role="note">
   <span class="title">--bare の環境では code-server の更新はありません</span>
-  <p>code-server が無いので、その部分は行われません。AWS CLI と Kiro Crew は同じように更新します (<code>--no-kiro</code> で作った環境では Kiro Crew の手順を飛ばします)。</p>
+  <p>code-server が無いので、その部分は行われません。AWS CLI、Kiro CLI、Kiro Crew は同じように更新します (<code>--no-kiro</code> で作った環境では Kiro Crew の手順を飛ばします)。</p>
 </div>
 
 <div class="callout warn" role="note">

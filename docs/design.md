@@ -404,12 +404,13 @@ CloudFront を作らない create は、EC2 が `running` になれば終わる 
    - code-server `install.sh`(latest) → `systemctl restart code-server@ubuntu`
    - `code-server --version` を `/nakama/<name>/code-server/version` へ書き戻し (best-effort。`nakama_aws` 経由、§8.22)
    - AWS CLI: 公式のインストールがあれば (`~/.local/aws-cli/v2/current/bin/aws`) 公式のインストールスクリプトを再実行して更新し、版を `NAKAMA_AWSCLI=<版>` で返す。失敗は update の失敗。Issue #101 より前のインスタンス (snap) には何もしない (Issue #101)
+   - Kiro CLI (Issue #158): `~/.local/bin/kiro-cli` があれば ubuntu で `kiro-cli update` を実行し、Kiro Crew の手順より前に行う (Kiro Crew は kiro-cli を使うため)。`kiro-cli update` には確認を省くオプションが無いが、一時インスタンスで端末なしに実行したところ、確認を求めずに入れ替えて 0 で終わった (3.10.1 → 3.10.2、3 秒。最新版のときも 0)。それでも後の版が確認を求めた場合に、Run Command の上限 (1 時間) まで update 全体が止まらないよう、標準入力を `/dev/null` にし、`timeout 600` を付ける。出力 (長いダウンロードの進み具合) は捨てる。更新後に `kiro-cli --version` で版を読み、`NAKAMA_KIROCLI=<版>` で返す。失敗するか版を読めなければ `NAKAMA_KIROCLI=failed` を返し、警告に留める
    - Kiro Crew: `~/.local/bin/kirocrew` があれば ubuntu で `kirocrew update` → `chmod -R go-w ~/.kiro` (`~/.kiro` があるとき) → `kirocrew service install` (途中が失敗したら後は実行しない)。service install は、ユニットの書き直し、AppArmor プロファイルの付け直し、gateway の再起動をまとめて行う。以前の `kirocrew restart` は再起動しかしなかった (Issue #147)。続いて §8.18 の確認で gateway のラベルを確かめる (Issue #149)。kirocrew の出力は捨てる (restart がダッシュボードのアクセストークン付き URL を表示するため。service install も同じ扱いにする)。結果を `NAKAMA_KIROCREW=updated|unconfined|failed` で返す。`unconfined` は gateway がプロファイルなしで動いていてエージェントを起動できない状態、`failed` は update か service install の失敗、または gateway が動いていない状態である。どちらも警告に留め、update は失敗にしない (Issue #101)
    - 末尾に `/var/run/reboot-required` の有無を `NAKAMA_REBOOT_REQUIRED=0|1` として返す
    - **出力の扱い** (Issue #101): GetCommandInvocation が返す stdout は先頭 24,000 字だけなので、詳しい出力 (xtrace と apt) はインスタンスの `/var/log/nakama-update.log` に書き、stdout には上の `NAKAMA_*` の印だけを出す。失敗したときはログの末尾 (3,500 バイト) を stderr に出し、nakama のエラーに含める
 6. **reboot 判定**: 元 running かつ `NAKAMA_REBOOT_REQUIRED=1` のときのみ `RebootInstances`。元 stopped は reboot せず (手順 7 の stop と次回 start で新カーネルが反映される)
 7. `wasStopped` なら `StopInstances` → `stopped` 待ち。**手順 5 が失敗しても電源状態は元へ戻す** (バックアップ済のため復旧可能)。その後 NAT インスタンスの電源を再調整 (`reconcileNATInstancePowerState`。復元後の電源状態に対し、他に稼働中が無ければ NAT も停止。best-effort。ADR 0007。gateway の方式では何もしない)
-8. 結果出力: 更新後 code-server version / AWS CLI version / Kiro Crew の結果 / backup label / reboot 実施有無 / (元 stopped 時) 次回起動で反映の注記。Kiro Crew が failed か unconfined なら stderr に警告 (unconfined では、直すコマンド `nakama aws shell <name> 'chmod -R go-w ~/.kiro && kirocrew service install'` と `kirocrew doctor` を示す)
+8. 結果出力: 更新後 code-server version / AWS CLI version / Kiro CLI version (失敗なら `Kiro CLI update FAILED` と stderr の警告) / Kiro Crew の結果 / backup label / reboot 実施有無 / (元 stopped 時) 次回起動で反映の注記。Kiro Crew が failed か unconfined なら stderr に警告 (unconfined では、直すコマンド `nakama aws shell <name> 'chmod -R go-w ~/.kiro && kirocrew service install'` と `kirocrew doctor` を示す)
 
 > 設計判断の根拠は ADR 0006 を参照。
 
