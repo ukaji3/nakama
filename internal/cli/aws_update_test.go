@@ -28,6 +28,17 @@ func TestUpdateSummary(t *testing.T) {
 			not:  []string{"AWS CLI", "Kiro"},
 		},
 		{
+			name: "Kiro CLI updated",
+			in:   service.UpdateResult{BackupLabel: "preupdate-1", AWSCLIVersion: "2.38.1", KiroCLIVersion: "3.10.2", KiroCrew: service.KiroCrewUpdated},
+			want: []string{"AWS CLI 2.38.1, Kiro CLI 3.10.2, Kiro Crew updated and restarted"},
+			not:  []string{"FAILED"},
+		},
+		{
+			name: "Kiro CLI update failed",
+			in:   service.UpdateResult{BackupLabel: "preupdate-1", KiroCLIUpdateFailed: true, KiroCrew: service.KiroCrewUpdated},
+			want: []string{"Kiro CLI update FAILED", "Kiro Crew updated and restarted"},
+		},
+		{
 			name: "Kiro Crew updated, but its gateway cannot start agents",
 			in:   service.UpdateResult{BackupLabel: "preupdate-1", CodeServerVersion: "4.200.0", KiroCrew: service.KiroCrewUnconfined},
 			want: []string{"Kiro Crew updated but CANNOT START AGENTS"},
@@ -88,5 +99,20 @@ func TestKiroCrewUpdateWarning(t *testing.T) {
 		if !strings.HasSuffix(got, "\n") {
 			t.Errorf("%q: the warning must end with a newline: %q", c.result, got)
 		}
+	}
+}
+
+// TestKiroCLIUpdateWarning: the warning names the instance and the
+// command to see why (Issue #158).
+func TestKiroCLIUpdateWarning(t *testing.T) {
+	t.Parallel()
+	got := kiroCLIUpdateWarning("dev01")
+	for _, w := range []string{"warning: kiro-cli update failed on dev01", "nakama aws shell dev01 'kiro-cli update'"} {
+		if !strings.Contains(got, w) {
+			t.Errorf("%q lacks %q", got, w)
+		}
+	}
+	if !strings.HasSuffix(got, "\n") {
+		t.Errorf("the warning must end with a newline: %q", got)
 	}
 }

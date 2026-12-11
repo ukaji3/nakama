@@ -103,7 +103,7 @@ func runUpdateScript(t *testing.T, script string, env []string, prepare func(hom
 	if runtime.GOOS == "windows" {
 		t.Skip("the update script runs on the Linux instance")
 	}
-	for _, tool := range []string{"bash", "head", "tr", "tail", "awk", "date", "seq", "cat", "find", "mkdir"} {
+	for _, tool := range []string{"bash", "head", "tr", "tail", "awk", "date", "seq", "cat", "find", "mkdir", "timeout"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skipf("%s not available", tool)
 		}
@@ -319,6 +319,43 @@ exit 0
 	}
 }
 
+// kiroCLI installs a stand-in kiro-cli in the fake ubuntu home (Issue
+// #158). It records its calls. Like the real one (3.10.x), `update`
+// needs no terminal, prints a long download progress line and moves the
+// version from 3.10.1 to 3.10.2. failOn "update" makes the update fail;
+// failOn "version" makes `--version` print nothing.
+func kiroCLI(t *testing.T, failOn string) func(home string) {
+	return func(home string) {
+		t.Helper()
+		bin := filepath.Join(home, ".local", "bin")
+		if err := os.MkdirAll(bin, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		body := `#!/bin/bash
+echo "kiro-cli $* HOME=$HOME" >> "$NAKAMA_STUB_LOG"
+v="$(cat "$HOME/.local/kiro-cli-version" 2>/dev/null || echo 3.10.1)"
+case "$1" in
+  update)
+    [ "` + failOn + `" = update ] && { echo "kiro-cli update: download failed" >&2; exit 1; }
+    printf 'Checking for updates...\nUpdate available: %s -> 3.10.2\nDownloading installer...\n' "$v"
+    for i in $(seq 0 100); do printf 'Downloading: %d%%' "$i"; done; echo
+    echo "Successfully updated to version 3.10.2"
+    echo 3.10.2 > "$HOME/.local/kiro-cli-version"
+    exit 0 ;;
+  --version)
+    [ "` + failOn + `" = version ] && exit 0
+    echo "kiro-cli $v"
+    exit 0 ;;
+esac
+echo "stub kiro-cli: unexpected $*" >&2
+exit 64
+`
+		if err := os.WriteFile(filepath.Join(bin, "kiro-cli"), []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // restrictedKernel sets kernel.apparmor_restrict_unprivileged_userns=1
 // in the fake /proc of runUpdateScript, which sits two levels above the
 // fake home (Issue #149).
@@ -417,7 +454,8 @@ func TestUpdateScriptLeavesOlderInstancesAlone(t *testing.T) {
 			if _, err := os.Stat(filepath.Join(r.home, ".local", "bin", "aws")); err == nil {
 				t.Errorf("~/.local/bin/aws appeared")
 			}
-			if r.called("kirocrew") || strings.Contains(r.stdout, "NAKAMA_KIROCREW") || strings.Contains(r.stdout, "NAKAMA_AWSCLI") {
+			if r.called("kirocrew") || r.called("kiro-cli") || strings.Contains(r.stdout, "NAKAMA_KIROCREW") ||
+				strings.Contains(r.stdout, "NAKAMA_KIROCLI") || strings.Contains(r.stdout, "NAKAMA_AWSCLI") {
 				t.Errorf("nothing to report without the tools: calls %q, stdout %q", r.calls, r.stdout)
 			}
 			if !strings.Contains(r.stdout, "NAKAMA_REBOOT_REQUIRED=0") {
@@ -667,5 +705,71 @@ func TestUpdateScriptSkipsTheKiroCrewCheckWithoutTheRestriction(t *testing.T) {
 	}
 	if r.called("systemctl show") {
 		t.Errorf("no check expected without the restriction; calls %q", r.calls)
+	}
+}
+
+// indexOfCall is the position of the first recorded call starting with
+// prefix, or -1.
+func (r updateRun) indexOfCall(prefix string) int {
+	for i, c := range r.calls {
+		if strings.HasPrefix(c, prefix) {
+			return i
+		}
+	}
+	return -1
+}
+
+// TestUpdateScriptUpdatesKiroCLI covers Issue #158: `kiro-cli update`
+// runs as ubuntu before Kiro Crew is updated, its progress output stays
+// out of the log, and the version afterwards reaches the caller.
+func TestUpdateScriptUpdatesKiroCLI(t *testing.T) {
+	for name, script := range bothUpdateScripts() {
+		t.Run(name, func(t *testing.T) {
+			r := runUpdateScript(t, script, nil, both(kiroCLI(t, ""), kiroCrew(t, "")))
+			if r.exitErr != nil {
+				t.Fatalf("update failed: %v\nstderr: %s\nlog: %s", r.exitErr, r.stderr, r.log)
+			}
+			if got := updateMarker(r.stdout, "NAKAMA_KIROCLI"); got != "3.10.2" {
+				t.Errorf("NAKAMA_KIROCLI=%q, want the version after the update (3.10.2); stdout %q", got, r.stdout)
+			}
+			update, crew := r.indexOfCall("kiro-cli update HOME="+r.home), r.indexOfCall("kirocrew update")
+			if update < 0 || crew < 0 || update > crew {
+				t.Errorf("want kiro-cli update as ubuntu before kirocrew update; calls %q", r.calls)
+			}
+			if !r.called("kiro-cli --version HOME=" + r.home) {
+				t.Errorf("the version must be read as ubuntu after the update; calls %q", r.calls)
+			}
+			if strings.Contains(r.log, "Downloading:") || !strings.Contains(r.log, "nakama: Kiro CLI updated (3.10.2)") {
+				t.Errorf("the log should say Kiro CLI was updated, without its progress output:\n%s", r.log)
+			}
+			for _, line := range strings.Split(strings.TrimSpace(r.stdout), "\n") {
+				if !strings.HasPrefix(line, "NAKAMA_") {
+					t.Errorf("stdout carries more than result markers: %q", line)
+				}
+			}
+		})
+	}
+}
+
+// TestUpdateScriptKiroCLIFailureOnlyWarns: a failed `kiro-cli update`,
+// or no version afterwards, is reported as failed, and neither the
+// update nor the Kiro Crew step after it stops.
+func TestUpdateScriptKiroCLIFailureOnlyWarns(t *testing.T) {
+	for _, failOn := range []string{"update", "version"} {
+		t.Run(failOn, func(t *testing.T) {
+			r := runUpdateScript(t, buildUpdateScript("ap-northeast-1", "dev01", "/v"), nil, both(kiroCLI(t, failOn), kiroCrew(t, "")))
+			if r.exitErr != nil {
+				t.Fatalf("a failing kiro-cli must not fail the update: %v\n%s", r.exitErr, r.stderr)
+			}
+			if got := updateMarker(r.stdout, "NAKAMA_KIROCLI"); got != "failed" {
+				t.Errorf("NAKAMA_KIROCLI=%q, want failed; stdout %q", got, r.stdout)
+			}
+			if updateMarker(r.stdout, "NAKAMA_KIROCREW") != KiroCrewUpdated || !strings.Contains(r.stdout, "NAKAMA_REBOOT_REQUIRED=0") {
+				t.Errorf("Kiro Crew and the rest of the update must still run; stdout %q", r.stdout)
+			}
+			if !strings.Contains(r.log, "WARNING kiro-cli update failed") {
+				t.Errorf("the log should carry the warning:\n%s", r.log)
+			}
+		})
 	}
 }
