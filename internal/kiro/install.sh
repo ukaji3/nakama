@@ -33,14 +33,10 @@ if sudo -u ubuntu -H bash -lc '
     curl -fsSL https://cli.kiro.dev/install | bash -s -- --force
 
     echo "nakama: installing Kiro Crew"
-    # `kiro-cli crew` installs Kiro Crew when it is missing and then runs
-    # the Kiro Crew CLI with the remaining arguments ("Arguments forwarded
-    # to the Kiro Crew CLI"). `-y` answers the install prompt; after `--`,
-    # `--version` goes to kirocrew, which just prints its version, so the
-    # step installs (or finds) Kiro Crew and exits 0. An earlier version
-    # passed `install` there, which kirocrew rejects ("invalid choice"),
-    # so the gateway service was never installed (Issue #79).
-    "$HOME/.local/bin/kiro-cli" crew -y -- --version
+    # The official installer (Issue #156). It installs over an existing
+    # Kiro Crew too, so `provision --preset kiro` can repair one, and it
+    # exits non-zero (3) when this host cannot run its default engine.
+    curl -fsSL https://download.crew.kiro.dev/cli.sh | sh
 
     # `kirocrew service install` attaches an AppArmor profile with an
     # unprivileged userns grant to the launcher, and skips it while a

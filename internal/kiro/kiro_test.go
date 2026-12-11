@@ -32,7 +32,7 @@ func TestInstallScriptStepOrder(t *testing.T) {
 	s := installScript
 	steps := []string{
 		`curl -fsSL https://cli.kiro.dev/install | bash -s -- --force`,
-		`"$HOME/.local/bin/kiro-cli" crew -y -- --version`,
+		`curl -fsSL https://download.crew.kiro.dev/cli.sh | sh`,
 		`chmod -R go-w "$HOME/.kiro"`,
 		`kirocrew service install`,
 	}

@@ -12,39 +12,19 @@ import (
 // The tests in this file execute the install fragment with bash against
 // stub commands, rather than only checking that certain strings appear
 // in it. Issue #79 was a string that looked right to such checks
-// (`kiro-cli crew -y install`) and failed on every real instance:
-// `kiro-cli crew` forwards its trailing arguments to the Kiro Crew CLI,
-// and `kirocrew install` does not exist. The stubs reproduce that
-// argument handling, so a wrong command line fails here instead.
+// (`kiro-cli crew -y install`) and failed on every real instance, and
+// the re-run of the install after Issue #149 failed on a live instance
+// because the Kiro CLI installer refused to replace kiro-cli. The stubs
+// reproduce what the real commands do with their arguments and with an
+// existing install, so a wrong command line fails here instead.
 
-// stubKiroCLI behaves like `kiro-cli crew` as documented by
-// `kiro-cli crew --help` (kiro-cli 2.28.0): options are accepted only
-// before the first trailing argument, the Kiro Crew CLI is installed if
-// missing (with -y, without prompting), and every trailing argument,
-// after an optional `--`, is forwarded to it.
+// stubKiroCLI is the kiro-cli the stub installer puts in ~/.local/bin.
+// The install does not run it (since Issue #156 Kiro Crew comes from its
+// own installer), so every call is recorded for the tests to see.
 const stubKiroCLI = `#!/bin/bash
 echo "kiro-cli $*" >> "$NAKAMA_STUB_LOG"
-[ "$1" = crew ] || { echo "stub kiro-cli: only 'crew' is modelled" >&2; exit 64; }
-shift
-yes=0
-while [ $# -gt 0 ]; do
-  case "$1" in
-    -y|--yes) yes=1; shift ;;
-    -v|--verbose) shift ;;
-    --) shift; break ;;
-    -*) echo "kiro-cli crew: unexpected option $1" >&2; exit 2 ;;
-    *) break ;;
-  esac
-done
-if [ ! -x "$HOME/.local/bin/kirocrew" ]; then
-  [ "$yes" = 1 ] || { echo "kiro-cli crew: install Kiro Crew? (no tty)" >&2; exit 1; }
-  echo "Installing Kiro Crew..."
-  mkdir -p "$HOME/.kiro/crew-venv/bin"
-  chmod 0775 "$HOME/.kiro" "$HOME/.kiro/crew-venv" "$HOME/.kiro/crew-venv/bin"
-  cp "$NAKAMA_STUB_KIROCREW" "$HOME/.kiro/crew-venv/bin/kirocrew"
-  ln -sf "$HOME/.kiro/crew-venv/bin/kirocrew" "$HOME/.local/bin/kirocrew"
-fi
-exec "$HOME/.local/bin/kirocrew" "$@"
+[ "$1" = --version ] && echo "kiro-cli 3.10.1"
+exit 0
 `
 
 // stubKirocrew accepts the subcommands Kiro Crew has and rejects the
@@ -112,15 +92,33 @@ const stubSleep = `#!/bin/bash
 echo "sleep $*" >> "$NAKAMA_STUB_LOG"
 `
 
-// stubCurl stands in for `curl -fsSL https://cli.kiro.dev/install`: it
-// prints an installer that places the kiro-cli stub in ~/.local/bin.
-// Like the real one (kiro-cli 3.10.1's installer), the installer refuses
-// to replace an existing kiro-cli without a terminal unless it gets
-// --force, as it did on a live instance when `provision --preset kiro`
-// ran again.
+// stubCurl serves the two official installers the install pipes to a
+// shell. A URL containing NAKAMA_STUB_CURL_FAIL fails as an HTTP error
+// does under -f (exit 22, nothing on stdout).
+//
+//   - https://cli.kiro.dev/install places the kiro-cli stub in
+//     ~/.local/bin. Like the real one (kiro-cli 3.10.1's installer), it
+//     refuses to replace an existing kiro-cli without a terminal unless
+//     it gets --force, as it did on a live instance when `provision
+//     --preset kiro` ran again.
+//   - https://download.crew.kiro.dev/cli.sh (Issue #156) is POSIX sh, as
+//     the real one is, and records the shell it runs under. Like the real
+//     one (2026-12), it masks group/other write in its umask, places the
+//     kirocrew stub in ~/.kiro/crew-venv with a ~/.local/bin/kirocrew
+//     link, installs over an existing install, and neither edits shell rc
+//     files nor installs the service. NAKAMA_STUB_CREW_EXIT makes it end
+//     with that status after installing, as the real one ends with 3 on a
+//     first install where its default engine cannot run.
 const stubCurl = `#!/bin/bash
 echo "curl $*" >> "$NAKAMA_STUB_LOG"
-cat <<'INSTALLER'
+case "$*" in
+  *"${NAKAMA_STUB_CURL_FAIL:-no-url-fails}"*)
+    echo "curl: (22) The requested URL returned error: 503" >&2
+    exit 22 ;;
+esac
+case "$*" in
+  *https://cli.kiro.dev/install*)
+    cat <<'INSTALLER'
 echo "kiro-cli installer $*" >> "$NAKAMA_STUB_LOG"
 force=0
 for a in "$@"; do case "$a" in --force|-f) force=1 ;; esac; done
@@ -134,6 +132,27 @@ cp "$NAKAMA_STUB_KIROCLI" "$HOME/.local/bin/kiro-cli"
 chmod 0755 "$HOME/.local/bin/kiro-cli"
 echo "Installation complete!"
 INSTALLER
+    ;;
+  *https://download.crew.kiro.dev/cli.sh*)
+    cat <<'CREWINSTALLER'
+echo "kirocrew installer ran under $0" >> "$NAKAMA_STUB_LOG"
+umask 022
+how=fresh
+[ -x "$HOME/.kiro/crew-venv/bin/kirocrew" ] && how="over an existing install"
+mkdir -p "$HOME/.kiro/crew-venv/bin" "$HOME/.local/bin"
+cp "$NAKAMA_STUB_KIROCREW" "$HOME/.kiro/crew-venv/bin/kirocrew"
+chmod 0755 "$HOME/.kiro/crew-venv/bin/kirocrew"
+ln -sf "$HOME/.kiro/crew-venv/bin/kirocrew" "$HOME/.local/bin/kirocrew"
+echo "kirocrew installed ($how)" >> "$NAKAMA_STUB_LOG"
+if [ -n "${NAKAMA_STUB_CREW_EXIT:-}" ]; then
+  echo "kirocrew-install: this host cannot run the default engine" >&2
+  exit "$NAKAMA_STUB_CREW_EXIT"
+fi
+echo "Kiro Crew installed."
+CREWINSTALLER
+    ;;
+  *) echo "stub curl: unexpected $*" >&2; exit 64 ;;
+esac
 `
 
 // stubSudo runs `sudo -u ubuntu -H <cmd...>` as the current user, with
@@ -347,8 +366,20 @@ func TestInstallScriptInstallsTheGatewayService(t *testing.T) {
 			if !r.called("kiro-cli installer --force") {
 				t.Errorf("the installer must get --force, or it refuses to replace an existing kiro-cli; calls: %q", r.log)
 			}
-			if !r.called("kirocrew --version") {
-				t.Errorf("the Kiro Crew step must end in `kirocrew --version` (via `kiro-cli crew -y -- --version`); calls: %q", r.log)
+			// Kiro Crew comes from its official installer, piped to sh, and
+			// a re-run installs it again (Issue #156).
+			if !r.called("curl -fsSL https://download.crew.kiro.dev/cli.sh") || !r.called("kirocrew installer ran under sh") {
+				t.Errorf("Kiro Crew must be installed with `curl -fsSL https://download.crew.kiro.dev/cli.sh | sh`; calls: %q", r.log)
+			}
+			want := "kirocrew installed (fresh)"
+			if tc.preinstalled {
+				want = "kirocrew installed (over an existing install)"
+			}
+			if !r.called(want) {
+				t.Errorf("want %q; calls: %q", want, r.log)
+			}
+			if r.called("kiro-cli crew") {
+				t.Errorf("Kiro Crew is not installed through kiro-cli any more; calls: %q", r.log)
 			}
 			// The AppArmor precondition: nothing under ~/.kiro is group- or
 			// world-writable when the service is installed.
@@ -367,32 +398,6 @@ func TestInstallScriptInstallsTheGatewayService(t *testing.T) {
 				t.Errorf("~/.bashrc carries the PATH line %d times, want 1", n)
 			}
 		})
-	}
-}
-
-// TestInstallScriptRegressionIssue79 replays the shipped command line
-// (`kiro-cli crew -y install`) through the same harness and expects it
-// to fail the way it failed on the instances: kirocrew rejects
-// `install`, the inner shell stops, the service is never installed,
-// and the fragment only warns. This proves the harness models
-// `kiro-cli crew`'s argument forwarding, so the passing test above is
-// meaningful.
-func TestInstallScriptRegressionIssue79(t *testing.T) {
-	broken := strings.Replace(InstallScript(),
-		`"$HOME/.local/bin/kiro-cli" crew -y -- --version`,
-		`"$HOME/.local/bin/kiro-cli" crew -y install`, 1)
-	if broken == InstallScript() {
-		t.Fatal("the fixed command line is not in the script; update this test")
-	}
-	r := runInstallScript(t, broken, false)
-	if r.called("service installed") {
-		t.Fatal("the harness accepted `kiro-cli crew -y install`; it no longer models how kiro-cli forwards arguments")
-	}
-	if !strings.Contains(r.out, "invalid choice: 'install'") || !strings.Contains(r.out, "WARNING Kiro CLI / Kiro Crew setup failed") {
-		t.Errorf("want kirocrew's rejection and the best-effort warning, got:\n%s", r.out)
-	}
-	if !strings.Contains(r.out, "nakama-fragment-returned") {
-		t.Error("even a failed install must return control to the including script")
 	}
 }
 
@@ -433,11 +438,40 @@ func TestInstallScriptFailureIsBestEffortWhenTheDownloadFails(t *testing.T) {
 		t.Fatal("the download line is not in the script; update this test")
 	}
 	r := runInstallScript(t, failing, false)
-	if r.called("kiro-cli") || r.called("service installed") {
+	if r.called("kiro-cli") || r.called("kirocrew installer") || r.called("service installed") {
 		t.Errorf("nothing may run after a failed download; calls: %q", r.log)
 	}
 	if !strings.Contains(r.out, "WARNING") || !strings.Contains(r.out, "nakama-fragment-returned") {
 		t.Errorf("want the warning and control back in the caller:\n%s", r.out)
+	}
+}
+
+// TestInstallScriptReportsAFailedKiroCrewInstaller: the Kiro Crew
+// installer fails when its download fails, and ends with 3 on a first
+// install where its default engine cannot run (Issue #156). Either way
+// the setup stops before the service install, is reported as failed,
+// and returns to the including script.
+func TestInstallScriptReportsAFailedKiroCrewInstaller(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		env  string
+		ran  bool // the installer itself ran
+	}{
+		{"the download fails", "NAKAMA_STUB_CURL_FAIL=download.crew.kiro.dev", false},
+		{"the installer ends with 3", "NAKAMA_STUB_CREW_EXIT=3", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := runInstallScriptOn(t, InstallScript(), installHost{env: []string{tc.env}})
+			if got := r.called("kirocrew installer"); got != tc.ran {
+				t.Errorf("installer ran = %v, want %v; calls: %q", got, tc.ran, r.log)
+			}
+			if r.called("kirocrew service") || r.result() != ResultFailed || !strings.Contains(r.out, setupFailed) {
+				t.Errorf("want the setup to stop before the service install and be reported as failed; calls %q:\n%s", r.log, r.out)
+			}
+			if !strings.Contains(r.out, "nakama-fragment-returned") {
+				t.Errorf("a failed install must return control to the including script:\n%s", r.out)
+			}
+		})
 	}
 }
 
