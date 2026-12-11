@@ -90,6 +90,39 @@ func TestApplyToolMarkers(t *testing.T) {
 	}
 }
 
+// TestApplyToolMarkersKiroCLI covers the NAKAMA_KIROCLI marker (Issue
+// #158): a version, "failed", or anything else, which is ignored.
+func TestApplyToolMarkersKiroCLI(t *testing.T) {
+	for _, c := range []struct {
+		stdout      string
+		wantVersion string
+		wantFailed  bool
+	}{
+		{"NAKAMA_KIROCLI=3.10.2\nNAKAMA_KIROCREW=updated\n", "3.10.2", false},
+		{"NAKAMA_KIROCLI=3.11.0-beta.1\n", "3.11.0-beta.1", false},
+		{"NAKAMA_KIROCLI=failed\nNAKAMA_KIROCREW=updated\n", "", true},
+		{"NAKAMA_KIROCLI=kiro-cli\n", "", false}, // not a version: ignored
+		{"NAKAMA_KIROCLI=\n", "", false},
+		{"NAKAMA_REBOOT_REQUIRED=0\n", "", false}, // no kiro-cli (--no-kiro)
+	} {
+		var res UpdateResult
+		applyToolMarkers(&res, c.stdout)
+		if res.KiroCLIVersion != c.wantVersion || res.KiroCLIUpdateFailed != c.wantFailed {
+			t.Errorf("applyToolMarkers(%q): KiroCLIVersion %q, KiroCLIUpdateFailed %v; want %q, %v",
+				c.stdout, res.KiroCLIVersion, res.KiroCLIUpdateFailed, c.wantVersion, c.wantFailed)
+		}
+	}
+}
+
+// TestUpdateToolsScriptBoundsKiroCLIUpdate pins what keeps a future
+// prompt of `kiro-cli update` from holding the update until the Run
+// Command timeout: no terminal input and a time limit (Issue #158).
+func TestUpdateToolsScriptBoundsKiroCLIUpdate(t *testing.T) {
+	if !strings.Contains(updateToolsScript, "timeout 600 kiro-cli update </dev/null") {
+		t.Errorf("kiro-cli update must run with stdin from /dev/null under a time limit:\n%s", updateToolsScript)
+	}
+}
+
 // fakeKindFailSSM knows the instance but fails to read its kind.
 type fakeKindFailSSM struct{ fakeParamSSM }
 

@@ -16,7 +16,7 @@ func newAWSUpdateCommand() *cobra.Command {
 	var yes bool
 	cmd := &cobra.Command{
 		Use:   "update <name>",
-		Short: "Update an instance (auto-backup, apt dist-upgrade, code-server, AWS CLI, Kiro Crew)",
+		Short: "Update an instance (auto-backup, apt dist-upgrade, code-server, AWS CLI, Kiro CLI, Kiro Crew)",
 		Long: `Brings an existing nakama instance up to date in one step:
 
   1. Takes a pre-update backup (root EBS snapshot).
@@ -24,7 +24,8 @@ func newAWSUpdateCommand() *cobra.Command {
   3. Runs ` + "`apt-get update && apt-get dist-upgrade -y`" + `, installs the
      latest code-server, updates the AWS CLI (when it was installed with
      AWS's installer; instances created before nakama did that keep their
-     snap) and, when Kiro Crew is installed, runs ` + "`kirocrew update`" + ` and
+     snap), runs ` + "`kiro-cli update`" + ` when Kiro CLI is installed and, when
+     Kiro Crew is installed, runs ` + "`kirocrew update`" + ` and
      ` + "`kirocrew service install`" + `, which also attaches Kiro Crew's AppArmor
      profile again and restarts it. All of this runs via SSM Run Command;
      the full output is in /var/log/nakama-update.log on the instance.
@@ -32,11 +33,11 @@ func newAWSUpdateCommand() *cobra.Command {
   5. Restores the instance's original power state (stops it again if it
      was stopped), even if the update fails.
 
-A failed Kiro Crew update does not fail the command; it is reported as a
-warning. So is a Kiro Crew gateway that runs without its AppArmor profile
-on a kernel that restricts user namespaces (it cannot start agents then);
-the warning names the command that fixes it. Restarting Kiro Crew ends
-its running sessions.`,
+A failed Kiro CLI or Kiro Crew update does not fail the command; it is
+reported as a warning. So is a Kiro Crew gateway that runs without its
+AppArmor profile on a kernel that restricts user namespaces (it cannot
+start agents then); the warning names the command that fixes it.
+Restarting Kiro Crew ends its running sessions.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := withCancel(cmd)
@@ -64,6 +65,9 @@ its running sessions.`,
 				return err
 			}
 
+			if out.KiroCLIUpdateFailed {
+				_, _ = fmt.Fprint(cmd.ErrOrStderr(), kiroCLIUpdateWarning(name))
+			}
 			if w := kiroCrewUpdateWarning(name, out.KiroCrew); w != "" {
 				_, _ = fmt.Fprint(cmd.ErrOrStderr(), w)
 			}
@@ -85,6 +89,12 @@ func updateSummary(name string, out *service.UpdateResult) string {
 	if out.AWSCLIVersion != "" {
 		parts = append(parts, "AWS CLI "+out.AWSCLIVersion)
 	}
+	switch {
+	case out.KiroCLIUpdateFailed:
+		parts = append(parts, "Kiro CLI update FAILED")
+	case out.KiroCLIVersion != "":
+		parts = append(parts, "Kiro CLI "+out.KiroCLIVersion)
+	}
 	switch out.KiroCrew {
 	case service.KiroCrewUpdated:
 		parts = append(parts, "Kiro Crew updated and restarted")
@@ -101,6 +111,13 @@ func updateSummary(name string, out *service.UpdateResult) string {
 		msg += " [kernel update applies on next start]"
 	}
 	return msg
+}
+
+// kiroCLIUpdateWarning is the stderr warning for a failed `kiro-cli
+// update` (Issue #158). Pure function: unit-tested.
+func kiroCLIUpdateWarning(name string) string {
+	return fmt.Sprintf("warning: kiro-cli update failed on %s; run it there as ubuntu "+
+		"(nakama aws shell %s 'kiro-cli update') to see why\n", name, name)
 }
 
 // kiroCrewUpdateWarning is the stderr warning for a Kiro Crew update
@@ -126,7 +143,7 @@ func kiroCrewUpdateWarning(name, result string) string {
 // reboot/start/stop).
 func confirmUpdate(w interface{ Write([]byte) (int, error) }, name string) (bool, error) {
 	if _, err := fmt.Fprintf(asWriter(w),
-		"Update %q (auto-backup, apt dist-upgrade, code-server, AWS CLI, Kiro Crew)? "+
+		"Update %q (auto-backup, apt dist-upgrade, code-server, AWS CLI, Kiro CLI, Kiro Crew)? "+
 			"The instance may be started, rebooted, and/or stopped, and Kiro Crew is restarted. [y/N]: ", name); err != nil {
 		return false, err
 	}

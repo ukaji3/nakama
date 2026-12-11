@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"strings"
 	"time"
 
@@ -40,6 +41,13 @@ type UpdateResult struct {
 	// instance has the official install (Issue #101). Instances created
 	// before that keep their snap, which nakama does not touch.
 	AWSCLIVersion string `json:"aws_cli_version,omitempty"`
+	// KiroCLIVersion is the Kiro CLI version after `kiro-cli update`
+	// (Issue #158), when the instance has kiro-cli; empty without it
+	// (--no-kiro) or when the update failed.
+	KiroCLIVersion string `json:"kiro_cli_version,omitempty"`
+	// KiroCLIUpdateFailed is true when `kiro-cli update` failed or no
+	// version could be read afterwards. It does not fail the update.
+	KiroCLIUpdateFailed bool `json:"kiro_cli_update_failed,omitempty"`
 	// KiroCrew is "updated", "unconfined" or "failed" when the instance
 	// has Kiro Crew, and empty when it has none (--no-kiro). Neither
 	// "unconfined" nor "failed" fails the update.
@@ -182,6 +190,9 @@ func (s *Service) Update(ctx context.Context, in UpdateInput) (*UpdateResult, er
 		return res, fmt.Errorf("update command: %w", runErr)
 	}
 	applyToolMarkers(res, stdout)
+	if res.KiroCLIUpdateFailed {
+		slog.Warn("update: kiro-cli update failed", "instance", in.Name, "log", updateLogPath)
+	}
 	switch res.KiroCrew {
 	case KiroCrewFailed:
 		slog.Warn("update: kirocrew update or kirocrew service install failed, or the gateway did not start",
@@ -211,15 +222,27 @@ func rebootRequired(commandStdout string) bool {
 	return strings.Contains(commandStdout, "NAKAMA_REBOOT_REQUIRED=1")
 }
 
-// applyToolMarkers copies the AWS CLI and Kiro Crew results the update
-// script reported into res. An unexpected Kiro Crew value is ignored.
+// applyToolMarkers copies the AWS CLI, Kiro CLI and Kiro Crew results
+// the update script reported into res. An unexpected Kiro Crew value,
+// and a Kiro CLI value that is neither a version nor "failed", are
+// ignored.
 func applyToolMarkers(res *UpdateResult, commandStdout string) {
 	res.AWSCLIVersion = updateMarker(commandStdout, "NAKAMA_AWSCLI")
+	switch v := updateMarker(commandStdout, "NAKAMA_KIROCLI"); {
+	case v == "failed":
+		res.KiroCLIUpdateFailed = true
+	case kiroCLIVersionPattern.MatchString(v):
+		res.KiroCLIVersion = v
+	}
 	switch k := updateMarker(commandStdout, "NAKAMA_KIROCREW"); k {
 	case KiroCrewUpdated, KiroCrewUnconfined, KiroCrewFailed:
 		res.KiroCrew = k
 	}
 }
+
+// kiroCLIVersionPattern matches the version `kiro-cli --version` prints
+// after its name ("kiro-cli 3.10.2").
+var kiroCLIVersionPattern = regexp.MustCompile(`^[0-9]+(\.[0-9]+)+([.+-][0-9A-Za-z.+-]*)?$`)
 
 // updateMarker returns the value of a KEY=value line the update script
 // wrote to stdout, or "" when there is none.
@@ -256,12 +279,22 @@ set -x
 }
 
 // updateToolsScript updates the tools nakama installs for the ubuntu
-// user (Issue #101). Both steps run only where the tool is installed: an
-// instance created before Issue #101 keeps its snap AWS CLI (nothing is
-// installed here), and one created with --no-kiro has no Kiro Crew.
+// user (Issue #101). Every step runs only where the tool is installed:
+// an instance created before Issue #101 keeps its snap AWS CLI (nothing
+// is installed here), and one created with --no-kiro has neither Kiro
+// CLI nor Kiro Crew.
 //
 //   - The AWS CLI: AWS's install script, run again, updates in place.
 //     A failure fails the update, as a failed code-server update does.
+//   - Kiro CLI (Issue #158): `kiro-cli update`, before Kiro Crew, which
+//     uses kiro-cli. It has no option to skip a confirmation, and a live
+//     check showed it needs none without a terminal (it downloads and
+//     installs, then exits 0; on the latest version it says so and
+//     exits 0). stdin is /dev/null and a 10-minute limit applies anyway,
+//     so a prompt in a later version cannot hold the update until the
+//     Run Command timeout. Its output (a long download progress line) is
+//     discarded. A failure only warns, and the result goes to the caller
+//     as NAKAMA_KIROCLI=<version>|failed.
 //   - Kiro Crew: `kirocrew update`, then `kirocrew service install`
 //     (Issue #147), which rewrites the unit, attaches Kiro Crew's
 //     AppArmor profile again and restarts the gateway on the new
@@ -281,6 +314,21 @@ var updateToolsScript = awscli.InstallScript() + kiro.ConfinementCheckScript() +
 if [ -x ` + awscli.InstalledBin + ` ]; then
   nakama_install_awscli
   echo "NAKAMA_AWSCLI=$(sudo -u ubuntu env -i PATH=/usr/bin:/bin HOME=/nonexistent ` + awscli.InstalledBin + ` --version 2>&1 | awk '{print $1}' | cut -d/ -f2)" >&3
+fi
+
+if [ -x /home/ubuntu/.local/bin/kiro-cli ]; then
+  nakama_kirocli_version=""
+  if sudo -u ubuntu -H bash -lc 'export PATH="$HOME/.local/bin:$PATH"; timeout 600 kiro-cli update </dev/null' >/dev/null 2>&1; then
+    nakama_kirocli_version="$(sudo -u ubuntu -H /home/ubuntu/.local/bin/kiro-cli --version 2>/dev/null | awk '{print $2}' || true)"
+  fi
+  case "${nakama_kirocli_version}" in
+    [0-9]*.[0-9]*)
+      echo "nakama: Kiro CLI updated (${nakama_kirocli_version})"
+      echo "NAKAMA_KIROCLI=${nakama_kirocli_version}" >&3 ;;
+    *)
+      echo "nakama: WARNING kiro-cli update failed; run it as ubuntu to see why"
+      echo "NAKAMA_KIROCLI=failed" >&3 ;;
+  esac
 fi
 
 if [ -x /home/ubuntu/.local/bin/kirocrew ]; then
@@ -389,7 +437,7 @@ func (s *Service) runUpdateCommand(ctx context.Context, instanceID, name string,
 				"executionTimeout": {"3600"},
 			},
 			TimeoutSeconds: aws.Int32(600),
-			Comment:        aws.String("nakama: apt dist-upgrade, code-server, AWS CLI and Kiro Crew"),
+			Comment:        aws.String("nakama: apt dist-upgrade, code-server, AWS CLI, Kiro CLI and Kiro Crew"),
 		})
 		if err != nil {
 			// The agent may not be registered yet right after start.
