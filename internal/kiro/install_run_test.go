@@ -114,9 +114,21 @@ echo "sleep $*" >> "$NAKAMA_STUB_LOG"
 
 // stubCurl stands in for `curl -fsSL https://cli.kiro.dev/install`: it
 // prints an installer that places the kiro-cli stub in ~/.local/bin.
+// Like the real one (kiro-cli 3.10.1's installer), the installer refuses
+// to replace an existing kiro-cli without a terminal unless it gets
+// --force, as it did on a live instance when `provision --preset kiro`
+// ran again.
 const stubCurl = `#!/bin/bash
 echo "curl $*" >> "$NAKAMA_STUB_LOG"
 cat <<'INSTALLER'
+echo "kiro-cli installer $*" >> "$NAKAMA_STUB_LOG"
+force=0
+for a in "$@"; do case "$a" in --force|-f) force=1 ;; esac; done
+if [ -e "$HOME/.local/bin/kiro-cli" ] && [ "$force" != 1 ]; then
+  echo "Existing Kiro CLI installation found at $HOME/.local/bin/kiro-cli"
+  echo "No terminal to confirm replacing the existing Kiro CLI installation. Re-run with --force to replace it." >&2
+  exit 1
+fi
 mkdir -p "$HOME/.local/bin"
 cp "$NAKAMA_STUB_KIROCLI" "$HOME/.local/bin/kiro-cli"
 chmod 0755 "$HOME/.local/bin/kiro-cli"
@@ -332,6 +344,9 @@ func TestInstallScriptInstallsTheGatewayService(t *testing.T) {
 			if got := r.result(); got != ResultReady {
 				t.Errorf("%s=%q, want %q:\n%s", ResultMarker, got, ResultReady, r.out)
 			}
+			if !r.called("kiro-cli installer --force") {
+				t.Errorf("the installer must get --force, or it refuses to replace an existing kiro-cli; calls: %q", r.log)
+			}
 			if !r.called("kirocrew --version") {
 				t.Errorf("the Kiro Crew step must end in `kirocrew --version` (via `kiro-cli crew -y -- --version`); calls: %q", r.log)
 			}
@@ -381,13 +396,39 @@ func TestInstallScriptRegressionIssue79(t *testing.T) {
 	}
 }
 
+// TestInstallScriptRegressionReinstallWithoutForce replays the installer
+// line as shipped before --force on an instance that already has
+// kiro-cli, and expects it to fail the way it failed on a live instance:
+// the installer refuses to replace kiro-cli without a terminal, the
+// inner shell stops before the service install, and the result is
+// failed. This proves the harness models the refusal, so the passing
+// re-run in TestInstallScriptInstallsTheGatewayService is meaningful.
+func TestInstallScriptRegressionReinstallWithoutForce(t *testing.T) {
+	broken := strings.Replace(InstallScript(),
+		"curl -fsSL https://cli.kiro.dev/install | bash -s -- --force",
+		"curl -fsSL https://cli.kiro.dev/install | bash", 1)
+	if broken == InstallScript() {
+		t.Fatal("the installer line is not in the script; update this test")
+	}
+	r := runInstallScript(t, broken, true)
+	if !strings.Contains(r.out, "Re-run with --force to replace it") {
+		t.Fatalf("the stub installer no longer refuses to replace kiro-cli:\n%s", r.out)
+	}
+	if r.called("service installed") || r.result() != ResultFailed || !strings.Contains(r.out, setupFailed) {
+		t.Errorf("want the setup to stop before the service install and be reported as failed; calls %q:\n%s", r.log, r.out)
+	}
+	if !strings.Contains(r.out, "nakama-fragment-returned") {
+		t.Errorf("a failed re-run must return control to the including script:\n%s", r.out)
+	}
+}
+
 // TestInstallScriptFailureIsBestEffortWhenTheDownloadFails pins the
 // pipefail behaviour with an actual failing download: no kiro-cli is
 // installed, nothing else runs, the fragment warns and returns.
 func TestInstallScriptFailureIsBestEffortWhenTheDownloadFails(t *testing.T) {
 	failing := strings.Replace(InstallScript(),
-		"curl -fsSL https://cli.kiro.dev/install | bash",
-		"curl -fsSL https://cli.kiro.dev/install && false | bash", 1)
+		"curl -fsSL https://cli.kiro.dev/install | bash -s -- --force",
+		"curl -fsSL https://cli.kiro.dev/install && false | bash -s -- --force", 1)
 	if failing == InstallScript() {
 		t.Fatal("the download line is not in the script; update this test")
 	}
