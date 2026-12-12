@@ -20,6 +20,7 @@
   <p class="toc-label" id="toc-chapters">目次</p>
   <ol>
     <li><a href="index.html">はじめに</a></li>
+    <li><a href="browser.html">ブラウザで使う (管理画面)</a></li>
     <li><a href="01-install.html">インストールとサインイン</a></li>
     <li><a href="02-proxy-cert.html">会社のプロキシと証明書</a></li>
     <li><a href="03-init.html">土台を用意する</a></li>
@@ -146,6 +147,48 @@
     <tr>
       <td>証明書のエラーが出る</td>
       <td><a href="02-proxy-cert.html">第 2 章</a>。nakama 本体で出る場合は、Windows の証明書ストアに会社の CA が入っているかを IT 部門に確認してください</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+
+<h3 id="panel">管理画面が開かない・使えない</h3>
+<p>管理画面の使い方は<a href="browser.html">ブラウザ編</a>にあります。</p>
+<div class="table-wrap">
+<table>
+  <thead><tr><th scope="col">症状</th><th scope="col">対処</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><code>nakama</code> を実行しても、ブラウザが開かない (<code>could not launch a browser</code> と出る)</td>
+      <td>使うブラウザを指定して開きます: <code>nakama ui --browser &lt;ブラウザのコマンド&gt;</code> (例: <code>nakama ui --browser firefox</code>)。アドレスは最後の引数としてブラウザに渡されます</td>
+    </tr>
+    <tr>
+      <td>ページに英語で <code>The nakama control panel is not running</code> (または <code>did not answer</code>) と出る。ブラウザの「このサイトにアクセスできません」になる</td>
+      <td>管理画面のウィンドウが閉じられたか、パソコンを再起動しました。<code>nakama</code> を実行し直します (Windows では <code>nakama.exe</code> をもう一度ダブルクリック)</td>
+    </tr>
+    <tr>
+      <td>「ログインしていません」と出る</td>
+      <td>管理画面のセッションが終わった (8 時間操作しなかった、またはログインから 12 時間たった) か、nakama が開いたのとは別のブラウザで開いています。<code>nakama</code> をもう一度実行します</td>
+    </tr>
+    <tr>
+      <td>「このリンクではログインできません」と出る</td>
+      <td>nakama が開くアドレスの末尾には 1 回だけ使えるコード (有効 60 秒) が付いていて、ブラウザの履歴やブックマークから開き直すと使えません。<code>nakama</code> をもう一度実行します</td>
+    </tr>
+    <tr>
+      <td>右上が「AWS にログインしていません」に戻った</td>
+      <td>AWS のログインの有効期限 (最長 12 時間) が切れました。一覧の画面の「ログイン」を押します (<a href="browser.html#login">ブラウザ編の 2</a>)</td>
+    </tr>
+    <tr>
+      <td>「ほかのユーザーの管理画面です」と出る (Linux)</td>
+      <td>同じパソコンの別の OS ユーザーが動かしている管理画面です。管理画面は、それを起動したユーザーにだけ応答します</td>
+    </tr>
+    <tr>
+      <td>Safari で開けない</td>
+      <td>macOS 26 より前の Safari は <code>*.nakama.localhost</code> のアドレスを開けません。Chrome などを指定して開きます (<code>nakama ui --browser &lt;ブラウザのコマンド&gt;</code>)</td>
+    </tr>
+    <tr>
+      <td>操作の状態が <code>failed</code> になった</td>
+      <td>操作の画面のログに理由が出ます。管理画面の操作は同じ nakama のコマンドを実行しているので、この章のほかの項目と同じように対処できます。先に「システム」の「診断する」(<code>nakama aws doctor</code>) を実行すると、原因を絞り込めます</td>
     </tr>
   </tbody>
 </table>
