@@ -323,7 +323,8 @@ exit 0
 // #158). It records its calls. Like the real one (3.10.x), `update`
 // needs no terminal, prints a long download progress line and moves the
 // version from 3.10.1 to 3.10.2. failOn "update" makes the update fail;
-// failOn "version" makes `--version` print nothing.
+// failOn "version" makes `--version` print nothing, and failOn
+// "badversion" makes it print a value that is no version.
 func kiroCLI(t *testing.T, failOn string) func(home string) {
 	return func(home string) {
 		t.Helper()
@@ -344,6 +345,7 @@ case "$1" in
     exit 0 ;;
   --version)
     [ "` + failOn + `" = version ] && exit 0
+    [ "` + failOn + `" = badversion ] && { echo "kiro-cli 3.1x"; exit 0; }
     echo "kiro-cli $v"
     exit 0 ;;
 esac
@@ -752,14 +754,23 @@ func TestUpdateScriptUpdatesKiroCLI(t *testing.T) {
 }
 
 // TestUpdateScriptKiroCLIFailureOnlyWarns: a failed `kiro-cli update`,
-// or no version afterwards, is reported as failed, and neither the
-// update nor the Kiro Crew step after it stops.
+// no version afterwards, or a value that is no version reaches the
+// caller as a failed Kiro CLI update, and neither the update nor the
+// Kiro Crew step after it stops.
 func TestUpdateScriptKiroCLIFailureOnlyWarns(t *testing.T) {
-	for _, failOn := range []string{"update", "version"} {
+	for _, failOn := range []string{"update", "version", "badversion"} {
 		t.Run(failOn, func(t *testing.T) {
 			r := runUpdateScript(t, buildUpdateScript("ap-northeast-1", "dev01", "/v"), nil, both(kiroCLI(t, failOn), kiroCrew(t, "")))
 			if r.exitErr != nil {
 				t.Fatalf("a failing kiro-cli must not fail the update: %v\n%s", r.exitErr, r.stderr)
+			}
+			var res UpdateResult
+			applyToolMarkers(&res, r.stdout)
+			if !res.KiroCLIUpdateFailed || res.KiroCLIVersion != "" {
+				t.Errorf("want a failed Kiro CLI update and no version; got %+v from stdout %q", res, r.stdout)
+			}
+			if failOn == "badversion" {
+				return // the script itself took 3.1x for a version; only the caller can tell
 			}
 			if got := updateMarker(r.stdout, "NAKAMA_KIROCLI"); got != "failed" {
 				t.Errorf("NAKAMA_KIROCLI=%q, want failed; stdout %q", got, r.stdout)

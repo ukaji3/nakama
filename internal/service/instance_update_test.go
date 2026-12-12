@@ -91,7 +91,9 @@ func TestApplyToolMarkers(t *testing.T) {
 }
 
 // TestApplyToolMarkersKiroCLI covers the NAKAMA_KIROCLI marker (Issue
-// #158): a version, "failed", or anything else, which is ignored.
+// #158): a version, or anything else ("failed", or a value the script's
+// shell pattern let through but that is no version), which counts as a
+// failed update.
 func TestApplyToolMarkersKiroCLI(t *testing.T) {
 	for _, c := range []struct {
 		stdout      string
@@ -101,8 +103,10 @@ func TestApplyToolMarkersKiroCLI(t *testing.T) {
 		{"NAKAMA_KIROCLI=3.10.2\nNAKAMA_KIROCREW=updated\n", "3.10.2", false},
 		{"NAKAMA_KIROCLI=3.11.0-beta.1\n", "3.11.0-beta.1", false},
 		{"NAKAMA_KIROCLI=failed\nNAKAMA_KIROCREW=updated\n", "", true},
-		{"NAKAMA_KIROCLI=kiro-cli\n", "", false}, // not a version: ignored
-		{"NAKAMA_KIROCLI=\n", "", false},
+		{"NAKAMA_KIROCLI=kiro-cli\n", "", true}, // not a version
+		{"NAKAMA_KIROCLI=3.1x\n", "", true},     // passes the shell pattern, not a version
+		{"NAKAMA_KIROCLI=3X.1\n", "", true},
+		{"NAKAMA_KIROCLI=\n", "", false},          // the script never prints an empty value
 		{"NAKAMA_REBOOT_REQUIRED=0\n", "", false}, // no kiro-cli (--no-kiro)
 	} {
 		var res UpdateResult

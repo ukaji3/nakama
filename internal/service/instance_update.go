@@ -223,16 +223,22 @@ func rebootRequired(commandStdout string) bool {
 }
 
 // applyToolMarkers copies the AWS CLI, Kiro CLI and Kiro Crew results
-// the update script reported into res. An unexpected Kiro Crew value,
-// and a Kiro CLI value that is neither a version nor "failed", are
-// ignored.
+// the update script reported into res. An unexpected Kiro Crew value is
+// ignored. A Kiro CLI value counts as a version only when it matches
+// kiroCLIVersionPattern; any other value, "failed" included, means the
+// update could not be confirmed and is reported as failed. This is the
+// only place that decides it: the script's own check of the version is
+// looser (a shell pattern), and a value between the two would otherwise
+// vanish from the result without a warning (review of #159).
 func applyToolMarkers(res *UpdateResult, commandStdout string) {
 	res.AWSCLIVersion = updateMarker(commandStdout, "NAKAMA_AWSCLI")
 	switch v := updateMarker(commandStdout, "NAKAMA_KIROCLI"); {
-	case v == "failed":
-		res.KiroCLIUpdateFailed = true
+	case v == "":
+		// No kiro-cli on the instance (--no-kiro): nothing to report.
 	case kiroCLIVersionPattern.MatchString(v):
 		res.KiroCLIVersion = v
+	default:
+		res.KiroCLIUpdateFailed = true
 	}
 	switch k := updateMarker(commandStdout, "NAKAMA_KIROCREW"); k {
 	case KiroCrewUpdated, KiroCrewUnconfined, KiroCrewFailed:
