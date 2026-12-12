@@ -484,6 +484,39 @@ func TestEveryTextKeyExists(t *testing.T) {
 	}
 }
 
+// TestUpdateLeadNamesWhatUpdateUpdates: the update box says what
+// `nakama aws update` updates. It once left out the Kiro CLI (Issue
+// #164), so every tool the command's short description names
+// (internal/cli/aws_update.go) must be in the text, in every language.
+// The backup and the OS packages are worded differently and are not
+// compared.
+func TestUpdateLeadNamesWhatUpdateUpdates(t *testing.T) {
+	b, err := os.ReadFile("../cli/aws_update.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`Short:\s*"Update an instance \(([^)]*)\)"`).FindSubmatch(b)
+	if m == nil {
+		t.Fatal("the short description of nakama aws update was not found")
+	}
+	var tools []string
+	for _, part := range strings.Split(string(m[1]), ", ") {
+		if part != "auto-backup" && part != "apt dist-upgrade" {
+			tools = append(tools, part)
+		}
+	}
+	if len(tools) < 4 {
+		t.Fatalf("unexpected list of updated tools: %q", m[1])
+	}
+	for l, msgs := range messages {
+		for _, tool := range tools {
+			if !strings.Contains(msgs["updateLead"], tool) {
+				t.Errorf("updateLead (%s) does not name %s: %q", l, tool, msgs["updateLead"])
+			}
+		}
+	}
+}
+
 func TestSafeBack(t *testing.T) {
 	for in, want := range map[string]string{
 		"/": "/", "/instances/dev01": "/instances/dev01", "/acl": "/acl", "/backups": "/backups",
