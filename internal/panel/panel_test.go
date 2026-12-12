@@ -306,6 +306,13 @@ func TestStateChangesNeedOriginAndCSRF(t *testing.T) {
 	p := newTestPanel(t)
 	id, csrf := p.signIn(t)
 	form := url.Values{"csrf": {csrf}}
+	// A token one character off. The token is random base64url, so its
+	// first character is x in 1 of 64 runs; replacing it by x then left
+	// the real token, and the sign-out succeeded (Issue #160).
+	other := "x" + csrf[1:]
+	if csrf[0] == 'x' {
+		other = "y" + csrf[1:]
+	}
 	for name, br := range map[string]browserRequest{
 		// What a page inside code-server (same site) can send: every
 		// cookie, but Sec-Fetch-Site same-site and its own Origin.
@@ -317,7 +324,7 @@ func TestStateChangesNeedOriginAndCSRF(t *testing.T) {
 		"Origin of another port":   {origin: "http://control.nakama.localhost:9999", form: form},
 		"wrong CSRF token":         {form: url.Values{"csrf": {"guess"}}},
 		"no CSRF token":            {form: url.Values{}},
-		"CSRF token of other user": {csrfHeader: "x" + csrf[1:]},
+		"CSRF token of other user": {csrfHeader: other},
 	} {
 		br.method, br.path, br.cookie = http.MethodPost, "/logout", id
 		if w := p.do(t, br); w.Code != http.StatusForbidden {
