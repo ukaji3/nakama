@@ -45,7 +45,7 @@
 <h2 id="init">1. init で土台を作る</h2>
 <p class="cmd-caption">PowerShell で実行</p>
 <pre><code>nakama aws init</code></pre>
-<p>数分かかります。進行状況が順に表示され、エラーが出ずに終われば成功です。うまく終わったかは次で確認できます。</p>
+<p>数分かかります。進行状況が順に表示され、エラーが出ずに終われば成功です。管理画面では「システム」の画面の「init を実行」で同じことができます (<a href="browser.html#init">ブラウザ編の 3</a>)。うまく終わったかは次で確認できます。</p>
 <pre><code>nakama aws doctor</code></pre>
 <p><code>capability: init</code> の行が <code>ok</code> で、<code>credentials</code> も <code>ok</code> なら問題ありません。途中でエラーになった場合は、そのまま <code>nakama aws init</code> をもう一度実行してください (できているところは飛ばされます)。</p>
 <p>作られるものは次のとおりです (すでにあるものは作り直さずそのまま使います)。</p>
@@ -121,6 +121,7 @@ nakama aws init --nat instance    # NAT インスタンスを使う</code></pre>
 
 <p class="cmd-caption">PowerShell で実行 (いまの接続元 IP を自動で調べて登録します)</p>
 <pre><code>nakama aws acl add</code></pre>
+<p>管理画面では「許可リスト」の画面で、追加と削除ができます (<a href="browser.html#acl">ブラウザ編の 9</a>)。</p>
 
 <p>nakama は 2 つのサイト (checkip.amazonaws.com と ifconfig.io) に 3 回ずつ問い合わせ、見つかった IP をすべて登録します。会社のネットワークなどで外への出口が複数あり、接続のたびに出口が変わる場合でも、見えた出口はまとめて許可されます。IP が複数見つかると、<code>added:</code> の行が複数出ます。一部の問い合わせが失敗したときは警告が出ます (見つかった IP は登録されます)。</p>
 
