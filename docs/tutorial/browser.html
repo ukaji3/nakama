@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ブラウザ編 管理画面で使う — nakama チュートリアル</title>
+<meta name="description" content="コマンドを打たずに、ブラウザの管理画面のボタンで nakama を使う方法。ログイン、土台の準備、開発環境の作成、code-server と Kiro Crew を開くところから、バックアップ、復元、削除まで、画面の画像で説明します。">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">本文へスキップ</a>
+
+<header class="site">
+  <strong><a href="index.html" style="text-decoration:none">nakama チュートリアル</a></strong>
+  <span class="crumb">ブラウザ編 管理画面で使う</span>
+</header>
+
+<div class="layout">
+<nav class="toc" aria-label="章の一覧">
+  <p class="toc-label" id="toc-chapters">目次</p>
+  <ol>
+    <li><a href="index.html">はじめに</a></li>
+    <li><a href="browser.html" aria-current="page">ブラウザで使う (管理画面)</a></li>
+    <li><a href="01-install.html">インストールとサインイン</a></li>
+    <li><a href="02-proxy-cert.html">会社のプロキシと証明書</a></li>
+    <li><a href="03-init.html">土台を用意する</a></li>
+    <li><a href="04-create.html">開発環境を作る</a></li>
+    <li><a href="05-use.html">開発環境を使う</a></li>
+    <li><a href="06-operate.html">日々の運用</a></li>
+    <li><a href="07-troubleshoot.html">困ったときは</a></li>
+    <li><a href="08-reference.html">コマンド早見表</a></li>
+  </ol>
+  <p class="toc-label" style="margin-top:1.2rem">この章の内容</p>
+  <ol>
+    <li><a href="#open">管理画面を開く</a></li>
+    <li><a href="#login">AWS にログインする</a></li>
+    <li><a href="#init">土台を作る (init)</a></li>
+    <li><a href="#create">開発環境を作る</a></li>
+    <li><a href="#code">code-server と Kiro Crew を開く</a></li>
+    <li><a href="#daily">起動・停止と詳細の画面</a></li>
+    <li><a href="#backup">バックアップと復元</a></li>
+    <li><a href="#delete">削除</a></li>
+    <li><a href="#acl">CloudFront 経由の許可リスト</a></li>
+    <li><a href="#accounts">複数の AWS アカウント</a></li>
+    <li><a href="#ops">操作の履歴</a></li>
+    <li><a href="#system">システムと診断</a></li>
+    <li><a href="#notes">管理画面のしくみと注意</a></li>
+    <li><a href="#map">画面とコマンドの対応</a></li>
+  </ol>
+</nav>
+
+<main id="main">
+<h1>ブラウザ編 管理画面で使う</h1>
+<p class="lead">コマンドを打たずに、ブラウザの画面のボタンで nakama を使う方法です。nakama を入れたら、この章だけで、AWS へのログインから開発環境の作成、code-server と Kiro Crew を開くところ、毎日の起動と停止、バックアップと削除まで進められます。各操作には、同じことをするコマンドも添えています。</p>
+
+<div class="callout note" role="note">
+  <span class="title">画面の画像について</span>
+  <p>この章の管理画面の画像は、実在しないアカウント (<code>111122223333</code>) と環境 (<code>dev01</code> など) を表示させて撮ったものです。自分の画面では、自分のアカウントと環境が表示されます。画像を押すと、元の大きさで開きます。画像の撮り方は <code>tools/gen-panel-screenshots</code> にあります。</p>
+</div>
+
+<h2 id="open">1. 管理画面を開く</h2>
+<p>先に nakama を手元に入れます。手順は<a href="01-install.html#install">第 1 章の 1 (Windows)</a> と<a href="01-install.html#other-os">第 1 章の 2 (macOS / Linux)</a> にあります。入れたら、次の方法で管理画面を開きます。</p>
+<ul>
+  <li><strong>Windows</strong>: <code>nakama.exe</code> をダブルクリックします。PowerShell のウィンドウが開き、同時にブラウザで管理画面が開きます。</li>
+  <li><strong>macOS / Linux</strong>: ターミナルで <code>nakama</code> とだけ打ちます (<code>nakama ui</code> も同じです)。</li>
+</ul>
+<p class="cmd-caption">macOS / Linux のターミナルで実行</p>
+<pre><code>nakama</code></pre>
+<p>ブラウザに <code>http://control.nakama.localhost:18888/</code> の管理画面が開きます。nakama が開いたブラウザは、そのまま管理画面に入れます (パスワードは要りません)。AWS にまだログインしていなければ、次の画面になります。</p>
+
+<figure class="screen">
+  <a href="img/browser-signin.png"><img width="1100" height="431" src="img/browser-signin.png" alt="管理画面の最初の画面。上にインスタンス、作成、バックアップ、許可リスト、アカウント、システム、操作の履歴のメニューと、右上に「AWS にログインしていません」の表示がある。本文には「AWS にログイン」の見出し、資格情報が見つからないという説明、アカウントの名前の入力欄と「ログイン」のボタンがある。"></a>
+  <figcaption><strong>図 B-1: AWS にログインする前の管理画面。</strong> 上のメニューで画面を切り替えます。右上には、操作に使う AWS のアカウントが表示されます。</figcaption>
+</figure>
+
+<div class="callout warn" role="note">
+  <span class="title">nakama のウィンドウは開いたままにする</span>
+  <p>管理画面は、<code>nakama</code> を実行したウィンドウ (Windows ではダブルクリックで開いた PowerShell) で動いています。使っているあいだは、そのウィンドウを閉じないでください。閉じると管理画面は止まり、ブラウザで読み直すと、英語で「The nakama control panel is not running」(閉じた直後は「… did not answer」) と表示されるか、ブラウザの「このサイトにアクセスできません」の画面になります。もう一度 <code>nakama</code> を実行すれば (Windows ではもう一度ダブルクリックすれば) 開き直せます。作成や復元のように時間のかかる操作は、ウィンドウを閉じても途中で止まりません (<a href="#ops">11. 操作の履歴</a>)。</p>
+</div>
+
+<p>管理画面のアドレス (<code>*.nakama.localhost</code>) は、Chrome・Edge・Firefox で開けます。macOS の Safari は、macOS 26 より前の版では開けません。開いたブラウザとは別のブラウザで使いたいときは、そのブラウザを指定して開きます (例: <code>nakama ui --browser firefox</code>)。</p>
+
+<h2 id="login">2. AWS にログインする</h2>
+<p>AWS マネジメントコンソールにログインするのと同じ方法でログインします。必要な権限は<a href="01-install.html#login">第 1 章の 3</a> にあります。</p>
+<ol class="steps">
+  <li><p>「このアカウントの名前 (省略可)」に、覚えやすい名前を入れます (例: <code>work</code>)。複数のアカウントを使うときに区別する名前です。空のままでもかまいません。</p></li>
+  <li><p>「ログイン」を押します。同じタブで AWS のサインインのページが開くので、いつもどおりサインインします。</p></li>
+  <li><p>サインインが終わると、管理画面に戻ります。「ログインを完了しています」と出たら、数秒待ちます。</p>
+    <figure class="screen">
+      <a href="img/browser-login-waiting.png"><img width="1100" height="263" src="img/browser-login-waiting.png" alt="「ログインを完了しています」の見出しと、「管理画面がログインを完了し、アカウントを保存しています。」という説明だけがある画面。"></a>
+      <figcaption><strong>図 B-2: AWS のサインインから戻った直後。</strong> この画面は 1 秒ごとに自動で読み直し、終わるとインスタンスの一覧に移ります。</figcaption>
+    </figure>
+  </li>
+  <li><p>「AWS に work (アカウント 111122223333) でログインしました。」と出れば完了です。右上にアカウントが表示されます。</p>
+    <figure class="screen">
+      <a href="img/browser-first-home.png"><img width="1100" height="374" src="img/browser-first-home.png" alt="ログインの直後のインスタンスの一覧。上に「AWS に work (アカウント 111122223333) でログインしました。」の通知、その下に「作成」のボタンと「インスタンスはまだありません。」の表示がある。右上には「work · 111122223333」と表示されている。"></a>
+      <figcaption><strong>図 B-3: ログインできた状態。</strong> 新しいアカウントでは、インスタンス (開発環境) はまだありません。</figcaption>
+    </figure>
+  </li>
+</ol>
+<p>同じことをするコマンドは <code>nakama aws login --alias work</code> です。ログインには有効期限があり、切れると右上が「AWS にログインしていません」に戻って、もう一度「ログイン」のボタンが出ます (<a href="01-install.html#expire">第 1 章の 4</a>)。</p>
+
+<h2 id="init">3. 土台を作る (init)</h2>
+<p>開発環境を作る前に、ネットワークなどの共通の土台を作ります。AWS アカウントごとに 1 回だけです (すでに作ってあるアカウントでは要りません)。</p>
+<ol class="steps">
+  <li><p>上のメニューの「システム」を開きます (画面は<a href="#system">12. システムと診断</a>の図 B-18)。</p></li>
+  <li><p>「AWS アカウントの準備 (init)」の「NAT」で、外向き通信の中継の方式を選びます。新しいアカウントでは「今のまま」で NAT Gateway になります。違いと料金は<a href="03-init.html#nat">第 3 章</a>にあります。</p></li>
+  <li><p>「init を実行」を押すと、確認の画面が出ます。「実行」を押すと始まり、「やめる」を押すと何もせずに一覧に戻ります。</p>
+    <figure class="screen">
+      <a href="img/browser-confirm-init.png"><img width="1100" height="385" src="img/browser-confirm-init.png" alt="確認の画面。「次のコマンドを実行します:」の下に「nakama aws init --yes -o json」が表示され、その下に赤い「実行」のボタンと「やめる」のリンクがある。"></a>
+      <figcaption><strong>図 B-4: 確認の画面。</strong> 料金がかかる操作や、止まる操作の前には、実行するコマンドを示して確認を求めます。</figcaption>
+    </figure>
+  </li>
+  <li><p>操作の画面 (<a href="#create">次の節</a>の図 B-6 と同じ形) に移り、数分で終わります。</p></li>
+</ol>
+<p>同じことをするコマンドは <code>nakama aws init</code> です。</p>
+
+<h2 id="create">4. 開発環境を作る</h2>
+<ol class="steps">
+  <li><p>上のメニューの「作成」を押します。</p></li>
+  <li><p>「名前」と「インスタンスタイプ」を入れます。名前は 2〜32 文字の英小文字・数字・ハイフンです (<a href="04-create.html#name">第 4 章の 2</a>)。インスタンスタイプは、迷ったら <code>t3.medium</code> にします (<a href="04-create.html#size">第 4 章の 3</a>)。ほかの項目は空のままでかまいません。</p>
+    <figure class="screen">
+      <a href="img/browser-create.png"><img width="1100" height="787" src="img/browser-create.png" alt="「インスタンスを作成」の画面。名前に dev01、インスタンスタイプに t3.medium が入っている。その下に code-server なし、CloudFront の経路も作る、Kiro CLI と Kiro Crew を入れない、のチェックボックス、code-server のバージョン、セットアップスクリプト、dotfiles のリポジトリ、プリセットの入力欄、管理者のロールと既存の IAM ロールの項目、「作成」のボタンがある。"></a>
+      <figcaption><strong>図 B-5: 作成の画面。</strong> 各項目の括弧の中は、同じ意味のコマンドのオプションです。</figcaption>
+    </figure>
+  </li>
+  <li><p>「作成」を押すと、操作の画面に移ります。この画面は 2 秒ごとに読み直し、進み具合をログに表示します。状態が <code>running</code> から <code>succeeded</code> に変われば完了です。</p>
+    <figure class="screen">
+      <a href="img/browser-op-running.png"><img width="1100" height="701" src="img/browser-op-running.png" alt="「create dev01」の操作の画面。状態は running。コマンドの欄に「nakama aws create dev01 --instance-type=t3.medium -o json」、開始の日時、「中止」のボタンがあり、下のログには、セキュリティグループとネットワークインターフェイスを作り、インスタンスを起動した記録が並んでいる。"></a>
+      <figcaption><strong>図 B-6: 実行中の操作。</strong> 「中止」は、ターミナルで Ctrl-C を押すのと同じです。管理画面のウィンドウを閉じても、操作は続きます。</figcaption>
+    </figure>
+  </li>
+</ol>
+<p>インスタンスは 1 分ほどで動き出し、code-server の導入はその数分後に終わります。Kiro CLI と Kiro Crew も、既定で一緒に入ります (<a href="04-create.html#kiro">第 4 章の 7</a>)。作成の画面の項目は、次のオプションにあたります。</p>
+<div class="table-wrap">
+<table>
+  <caption class="cmd-caption">作成の画面の項目</caption>
+  <thead><tr><th scope="col">画面の項目</th><th scope="col">オプション</th><th scope="col">説明</th></tr></thead>
+  <tbody>
+    <tr><td>code-server なし</td><td><code>--bare</code></td><td>軽量版。ブラウザの VS Code を使わず、ターミナルや手元の VS Code だけで使う (<a href="04-create.html#bare">第 4 章の 6</a>)</td></tr>
+    <tr><td>CloudFront の経路も作る</td><td><code>--cloudfront</code></td><td>インターネットからの入口も作る。15〜20 分ほど余計にかかり、料金も増える (<a href="04-create.html#cloudfront">第 4 章の 5</a>)</td></tr>
+    <tr><td>Kiro CLI と Kiro Crew を入れない</td><td><code>--no-kiro</code></td><td>既定の Kiro の導入を省く</td></tr>
+    <tr><td>code-server のバージョン</td><td><code>--code-server-version</code></td><td>空なら最新 (<a href="04-create.html#version">第 4 章の 10</a>)</td></tr>
+    <tr><td>セットアップスクリプト / dotfiles のリポジトリ / プリセット</td><td><code>--setup</code> / <code>--dotfiles</code> / <code>--preset</code></td><td>作成のあとに自動で行う初期設定 (<a href="04-create.html#provision">第 4 章の 8</a>)。スクリプトは、手元のファイルのパスか https の URL を文字で入れる</td></tr>
+    <tr><td>管理者のロール / 既存の IAM ロール</td><td><code>--with-admin</code> / <code>--with-role</code></td><td>環境の中から AWS を操作する権限を持たせる (<a href="04-create.html#iam">第 4 章の 9</a>)。管理者のロールは、code-server に入れる人が誰でも AWS アカウントの管理者になれるので注意</td></tr>
+  </tbody>
+</table>
+</div>
+<p>同じことをするコマンドは <code>nakama aws create dev01 --instance-type t3.medium</code> です。</p>
+
+<h2 id="code">5. code-server と Kiro Crew を開く</h2>
+<p>上のメニューの「インスタンス」が一覧です。動いている (<code>running</code>) 開発環境には、<code>code</code> と <code>kirocrew</code> のボタンが出ます。</p>
+<figure class="screen">
+  <a href="img/browser-home.png"><img width="1100" height="810" src="img/browser-home.png" alt="インスタンスの一覧。dev01 (vscode、running、t3.medium) には code、kirocrew、停止、詳細のボタン、dev02 (vscode、stopped、t3.large) と box01 (bare、stopped、t4g.small) には起動と詳細のボタンがある。下に最近の操作として stop dev02、update dev01、backup create dev01、acl add、create dev02 が並び、どれも succeeded。"></a>
+  <figcaption><strong>図 B-7: インスタンスの一覧。</strong> 止まっている環境には「起動」、動いている環境には「停止」が出ます。下の「最近の操作」は、この画面から行った操作です。</figcaption>
+</figure>
+<ol class="steps">
+  <li><p><code>code</code> を押します。新しいタブが開き、つなぐ準備の進み具合が表示されます。起動した直後は 1 分ほどかかります。</p>
+    <figure class="screen">
+      <a href="img/browser-opening.png"><img width="1100" height="229" src="img/browser-opening.png" alt="新しいタブの画面。「dev01 の code-server を開いています」の見出しの下に、「インスタンスを確かめています」と「接続を準備しています (起動の直後は 1 分ほどかかります)」の 2 行がある。"></a>
+      <figcaption><strong>図 B-8: code-server を開いている途中。</strong> 準備が終わると、自動で次の画面に進みます。</figcaption>
+    </figure>
+  </li>
+  <li><p>code-server (ブラウザで動く VS Code) が開きます。パスワードの入力は自動で済みます。</p>
+    <figure class="screen">
+      <a href="img/browser-code-server.png"><img width="1280" height="800" src="img/browser-code-server.png" alt="ブラウザで開いた code-server の画面。左にエクスプローラーや検索などのアイコンが並び、中央に「code-server Editing evolved」の Welcome のタブ、New File や Open File、Clone Git Repository の項目、右に Chat の欄がある。"></a>
+      <figcaption><strong>図 B-9: code-server。</strong> 見た目も操作も、ふつうの VS Code とほぼ同じです。ターミナルはメニューの「Terminal」から開けます。</figcaption>
+    </figure>
+  </li>
+</ol>
+<p><code>kirocrew</code> を押すと、同じようにして Kiro Crew の画面が新しいタブで開きます。初めて開くと、Kiro Crew がサインインの方法を尋ねます。Kiro Crew については<a href="05-use.html#kirocrew">第 5 章の 6</a> にあります。</p>
+<figure class="screen">
+  <a href="img/browser-kirocrew.png"><img width="1280" height="800" src="img/browser-kirocrew.png" alt="ブラウザで開いた Kiro Crew の最初の画面。左に「エージェントを設定」の紫の欄、右に「どのように始めますか？」の見出しと、Google、GitHub、AWS Builder ID、会社の SSO で続行するボタン、「自分のハーネスを使う」と「あとで設定」のボタンがある。"></a>
+  <figcaption><strong>図 B-10: 初めて開いたときの Kiro Crew。</strong> この画面は Kiro Crew のもので、表示は Kiro Crew の版によって変わります。</figcaption>
+</figure>
+<p>どちらも、つなぎ方は既定で SSM 経由 (インターネットからの入口を使わない) です。詳細の画面 (次の節) から開くと、次の 2 つを選べます。</p>
+<ul>
+  <li><strong>CloudFront 経由 (<code>--internet</code>)</strong>: CloudFront の入口を足した環境で、インターネット側の入口から開きます。自分の IP を許可リストに入れておく必要があります (<a href="#acl">9. 許可リスト</a>)。</li>
+  <li><strong>自動でログインしない (<code>--no-auth</code>)</strong>: パスワードの自動入力をせずに開きます。</li>
+</ul>
+<p>同じことをするコマンドは <code>nakama aws code dev01</code> と <code>nakama aws kirocrew dev01</code> です (<a href="05-use.html#code">第 5 章の 2</a>)。軽量版 (<code>--bare</code>) の環境には code-server が無いので、<code>code</code> のボタンは出ません。</p>
+
+<h2 id="daily">6. 起動・停止と詳細の画面</h2>
+<p>一覧の「停止」と「起動」で、電源を切ったり入れたりします。停止しても中身は消えず、料金の大部分が止まります (<a href="06-operate.html#daily">第 6 章の 1</a>)。使い終わったら停止してください。停止は確認の画面を出してから行います。</p>
+<p>一覧の「詳細」か、環境の名前を押すと、その環境の画面が開きます。</p>
+<figure class="screen">
+  <a href="img/browser-instance.png"><img width="1100" height="1386" src="img/browser-instance.png" alt="dev01 の詳細の画面の上半分。状態 running、種類 vscode、インスタンスタイプ t3.medium、インスタンス ID、code-server のバージョン、CloudFront なし、「パスワードを表示」のボタンの表がある。その下に「開く」の欄として code と kirocrew のボタンと 2 つのチェックボックス、「操作」の欄として電源、インスタンスタイプを変える、ディスクを広げる、更新、プロビジョニング、CloudFront、ポート転送の枠が並んでいる。"></a>
+  <figcaption><strong>図 B-11: 詳細の画面 (上半分)。</strong> 枠ごとに 1 つの操作です。下半分には、バックアップと削除があります (次の節)。</figcaption>
+</figure>
+<div class="table-wrap">
+<table>
+  <caption class="cmd-caption">詳細の画面の枠</caption>
+  <thead><tr><th scope="col">枠</th><th scope="col">すること</th><th scope="col">コマンド</th></tr></thead>
+  <tbody>
+    <tr><td>code-server のパスワード</td><td>「パスワードを表示」を押したときだけ表示する。手元の VS Code からつなぐときなどに使う</td><td><code>nakama aws info dev01 --show-password</code></td></tr>
+    <tr><td>電源</td><td>起動と停止</td><td><code>nakama aws start dev01</code> / <code>nakama aws stop dev01</code></td></tr>
+    <tr><td>インスタンスタイプを変える</td><td>大きさを変える。いったん止まり、型を変えてから元の電源の状態に戻る (<a href="06-operate.html#edit">第 6 章の 4</a>)</td><td><code>nakama aws edit dev01 --instance-type t3.large</code></td></tr>
+    <tr><td>ディスクを広げる</td><td>容量 (GiB) を増やす。動いている環境で行う。減らすことはできず、一度変えると約 6 時間は次の変更ができない</td><td><code>nakama aws edit dev01 --ebs 50</code></td></tr>
+    <tr><td>更新</td><td>バックアップを取ってから、OS・code-server・AWS CLI・Kiro CLI・Kiro Crew を新しくする (<a href="06-operate.html#update">第 6 章の 3</a>)</td><td><code>nakama aws update dev01</code></td></tr>
+    <tr><td>プロビジョニング</td><td>初期設定 (スクリプト、dotfiles、プリセット) をやり直す、または足す</td><td><code>nakama aws provision dev01</code></td></tr>
+    <tr><td>CloudFront</td><td>インターネットからの入口を足す / 外す。「Kiro Crew の分も」で Kiro Crew の入口も扱う (<a href="04-create.html#cloudfront">第 4 章の 5</a>)</td><td><code>nakama aws cloudfront add dev01</code> / <code>nakama aws cloudfront delete dev01</code></td></tr>
+    <tr><td>ポート転送</td><td><code>code</code> と <code>kirocrew</code> の転送を再起動する / 止める。「待ち受けているポート」で、環境の中で動いているサーバーのポートを確かめる</td><td><code>nakama aws tunnel restart dev01</code> / <code>nakama aws tunnel stop dev01</code> / <code>nakama aws tunnel suggest dev01</code></td></tr>
+  </tbody>
+</table>
+</div>
+<p>止まる操作と料金がかかる操作 (停止、インスタンスタイプとディスクの変更、更新、CloudFront の追加と削除) は、確認の画面を出してから行います (コマンドでは確認しないディスクの変更も、管理画面では確認します)。ある環境の操作を実行しているあいだ、その環境のボタンは押せません。開発用のサーバーのポートを手元に持ってくる転送 (<code>nakama aws tunnel dev01 -L 3000:3000</code>) は、管理画面にはありません。ターミナルで実行してください (<a href="05-use.html#tunnel">第 5 章の 5</a>)。</p>
+
+<h2 id="backup">7. バックアップと復元</h2>
+<p>詳細の画面の下半分で、その環境のバックアップを取ります。</p>
+<figure class="screen">
+  <a href="img/browser-instance-backups.png"><img width="1100" height="772" src="img/browser-instance-backups.png" alt="dev01 の詳細の画面の下半分。「バックアップ」の欄にラベル、メモ、残す数の入力欄と「バックアップを取る」のボタン、その下に before-update と preupdate で始まる 2 つのバックアップの表 (作成日時、completed の状態、20 GiB、メモ、復元と削除のボタン) がある。いちばん下に赤い枠の「インスタンスを削除」の欄がある。"></a>
+  <figcaption><strong>図 B-12: 詳細の画面 (下半分)。</strong> 更新の前に自動で取られたバックアップ (<code>preupdate-</code> で始まるもの) も並びます。</figcaption>
+</figure>
+<ul>
+  <li><strong>バックアップを取る</strong>: 「ラベル」(省略すると日時) と「メモ」を入れて「バックアップを取る」を押します。「新しいバックアップだけ残す数」に数を入れると、それより古いものを消します。コマンドは <code>nakama aws backup create dev01 --label before-update</code> です。</li>
+  <li><strong>メモを直す</strong>: 表のメモの欄を書き換えて「保存」を押します。</li>
+  <li><strong>復元</strong>: 「復元」を押すと、ディスクをそのバックアップの内容に置き換えます。バックアップのあとに書いた内容は失われ、元に戻せないので、確認のために環境の名前の入力を求めます。終わると環境は止まった状態になるので、「起動」を押してから使います。バックアップの状態が <code>completed</code> になるまでは押せません。コマンドは <code>nakama aws restore dev01 --label before-update</code> です。</li>
+  <li><strong>削除</strong>: 確認のために、バックアップのラベルの入力を求めます。</li>
+</ul>
+<p>上のメニューの「バックアップ」には、すべての環境のバックアップが並びます。削除した環境の分も残っているので、ここから作り直せます。</p>
+<figure class="screen">
+  <a href="img/browser-backups.png"><img width="1100" height="586" src="img/browser-backups.png" alt="「バックアップ」の画面。すべてのインスタンスのバックアップの表に、dev01 の 2 つと、削除した old01 の final が並ぶ。各行に名前、ラベル、作成日時、completed の状態、容量、メモ、「インスタンスを削除したあとのとき」の折りたたみ、復元と削除のボタンがある。"></a>
+  <figcaption><strong>図 B-13: すべてのバックアップ。</strong> 削除した環境 (この例では <code>old01</code>) を作り直すときは、「インスタンスを削除したあとのとき」を開いて、インスタンスタイプや CloudFront などを選んでから「復元」を押します。</figcaption>
+</figure>
+<p>バックアップと復元のしくみは<a href="06-operate.html#backup">第 6 章の 2</a> にあります。</p>
+
+<h2 id="delete">8. 削除</h2>
+<p>詳細の画面のいちばん下の「インスタンスを削除」で消します。元に戻せない操作なので、確認の画面で環境の名前を入力してから「実行」を押します。</p>
+<figure class="screen">
+  <a href="img/browser-confirm-delete.png"><img width="1100" height="491" src="img/browser-confirm-delete.png" alt="削除の確認の画面。「nakama aws delete dev02 --yes -o json」のコマンドの下に、赤い枠で「この操作は元に戻せません。」、その下に「確認のため dev02 と入力してください:」の入力欄と「実行」のボタン、「やめる」のリンクがある。"></a>
+  <figcaption><strong>図 B-14: 削除の確認。</strong> 入力した名前が違うと、実行しません。</figcaption>
+</figure>
+<p>削除してもバックアップは残り、あとから復元できます (<a href="#backup">7. バックアップと復元</a>)。「すでに無い部分や途中の失敗を無視して続ける」は、前の削除が途中で失敗したときに使います。同じことをするコマンドは <code>nakama aws delete dev02</code> です (<a href="06-operate.html#delete">第 6 章の 5</a>)。</p>
+
+<h2 id="acl">9. CloudFront 経由の許可リスト</h2>
+<p>CloudFront の入口を足した環境を「CloudFront 経由」で開くときだけ、接続元の IP アドレスを許可リストに入れます。SSM 経由 (既定) で開くなら要りません。</p>
+<figure class="screen">
+  <a href="img/browser-acl.png"><img width="1100" height="705" src="img/browser-acl.png" alt="「許可リスト (CloudFront)」の画面。上に IPv4 アドレスか CIDR の入力欄と「追加」のボタン、その下に 203.0.113.10/32 と 198.51.100.0/24 の 2 行の表 (追加日時と削除のボタン)、下に「古いものを削除」と「すべて削除」の枠がある。"></a>
+  <figcaption><strong>図 B-15: 許可リスト。</strong> 入力欄を空のまま「追加」を押すと、今使っている回線のグローバル IP を入れます。</figcaption>
+</figure>
+<p>「古いものを削除」は、長く追加し直していないアドレスをまとめて消します。「すべて削除」は、「この端末のアドレスは残す」を選べば自分の分だけ残します。どちらも確認のための入力を求めます。同じことをするコマンドは <code>nakama aws acl add</code>、<code>nakama aws acl prune --older-than 30d</code>、<code>nakama aws acl delete all --keep-mine</code> です (<a href="03-init.html#acl">第 3 章の 2</a>)。</p>
+
+<h2 id="accounts">10. 複数の AWS アカウント</h2>
+<p>上のメニューの「アカウント」で、ログインしたアカウントを切り替えます。操作には ★ の付いたアカウントを使います。</p>
+<figure class="screen">
+  <a href="img/browser-profiles.png"><img width="1100" height="701" src="img/browser-profiles.png" alt="「AWS のアカウント」の画面。保存したアカウントの表に、★ の付いた 111122223333 (名前 work、valid) と、444455556666 (名前 sandbox、expired、「使う」のボタンあり) が並ぶ。下に「別のアカウントにログイン」「今のログインを保存」「既定の資格情報を使う」の 3 つの枠がある。"></a>
+  <figcaption><strong>図 B-16: 保存したアカウント。</strong> 状態が <code>expired</code> のアカウントは、ログインし直してから使います。</figcaption>
+</figure>
+<ul>
+  <li><strong>使う</strong>: そのアカウントに切り替えます (<code>nakama aws profile load sandbox</code>)。</li>
+  <li><strong>別のアカウントにログイン</strong>: 名前を入れて「ログイン」を押すと、<a href="#login">2. AWS にログインする</a>と同じ流れで、そのアカウントを足します。</li>
+  <li><strong>今のログインを保存</strong>: ターミナルで AWS 公式の <code>aws login</code> をしたあと、そのセッションをアカウントとして保存します (<code>nakama aws profile save</code>)。</li>
+  <li><strong>既定の資格情報を使う</strong>: 保存したアカウントを使うのをやめて、SSO や環境変数など AWS CLI の既定の資格情報に戻します (<code>nakama aws profile unload</code>)。</li>
+</ul>
+<p>アカウントの切り替えのしくみは<a href="01-install.html#profile">第 1 章の 5</a> にあります。</p>
+
+<h2 id="ops">11. 操作の履歴</h2>
+<p>管理画面で始めた操作は、管理画面とは別のプロセスで、同じ nakama のコマンドとして動きます。そのため、管理画面のウィンドウを閉じても途中で止まらず、次に開いたときに続きを見られます。上のメニューの「操作の履歴」に、7 日分が残ります。</p>
+<figure class="screen">
+  <a href="img/browser-ops.png"><img width="1100" height="646" src="img/browser-ops.png" alt="「操作の履歴」の画面。開始、操作、状態、終了の列の表に、stop dev02、update dev01、backup create dev01、acl add、create dev02、create box01、create dev01、init の 8 件が新しい順に並び、どれも succeeded。"></a>
+  <figcaption><strong>図 B-17: 操作の履歴。</strong> 操作の名前を押すと、図 B-6 の画面で、実行したコマンド、ログ、結果を見られます。</figcaption>
+</figure>
+<p>状態は、<code>running</code> (実行中)、<code>succeeded</code> (成功)、<code>failed</code> (失敗)、<code>cancelled</code> (中止)、<code>interrupted</code> (パソコンの再起動などで途中で切れた) のどれかです。失敗したときは、操作の画面のログに理由が出ます。ターミナルで実行したコマンドはこの履歴に載らず、管理画面の操作と同時に実行することも防げません。</p>
+
+<h2 id="system">12. システムと診断</h2>
+<p>上のメニューの「システム」には、土台の準備 (<a href="#init">3. 土台を作る</a>)、診断、バージョンの確認と、この端末で動いているポート転送があります。</p>
+<figure class="screen">
+  <a href="img/browser-system.png"><img width="1100" height="833" src="img/browser-system.png" alt="「システム」の画面。「AWS アカウントの準備 (init)」の枠に NAT の選択と「init を実行」のボタン、「診断 (doctor)」の枠に「診断する」のボタン、「バージョン」の枠に v0.30.8 と「新しいバージョンを確かめる」のボタンがある。下の「この端末のポート転送」の表には、dev01 の code-server の転送 (active) と Kiro Crew の転送 (idle) が、アドレスと再起動・停止のボタンとともに並んでいる。"></a>
+  <figcaption><strong>図 B-18: システムの画面。</strong> ポート転送の <code>idle</code> は、しばらく使っていないので休んでいる状態です。次に開くと自動でつながります。</figcaption>
+</figure>
+<p>うまく動かないときは、まず「診断する」を押します。プロキシ、証明書、ログイン、権限、許可リスト、ポート転送、バージョンを確かめ、何も変えません。</p>
+<figure class="screen">
+  <a href="img/browser-doctor.png"><img width="1100" height="1145" src="img/browser-doctor.png" alt="「診断 (doctor)」の結果の画面。ok 13、warn 0、fail 0、skip 1 の集計の下に、proxy、tls、credentials、waf-allowlist (skip)、egress、capability (init、create、code、kirocrew、backup、restore、delete)、tunnels、version の項目が、状態の印と内容とともに並んでいる。"></a>
+  <figcaption><strong>図 B-19: 診断の結果。</strong> <code>warn</code> と <code>fail</code> の項目には、内容の下に対処が出ます。読み方は<a href="07-troubleshoot.html#read">第 7 章の 2</a> にあります。</figcaption>
+</figure>
+<p>同じことをするコマンドは <code>nakama aws doctor</code>、<code>nakama version --check</code>、<code>nakama aws tunnel status</code> です。</p>
+
+<h2 id="notes">13. 管理画面のしくみと注意</h2>
+<ul>
+  <li><strong>ウィンドウ</strong>: 管理画面は、<code>nakama</code> を実行したウィンドウの中で動きます。閉じると止まり、もう一度 <code>nakama</code> を実行すれば開き直せます。動いているときにもう一度実行すると、同じ管理画面をブラウザで開き直します。</li>
+  <li><strong>入れるブラウザ</strong>: 管理画面に入れるのは、nakama が開いたブラウザだけです。nakama は 1 回だけ使えるコードをアドレスに付けてブラウザを開き、そのブラウザにだけログインの印 (Cookie) を渡します。アドレスを別のブラウザに打ち込んでも入れません。そのときは、そのブラウザを指定して開きます (<code>nakama ui --browser &lt;ブラウザのコマンド&gt;</code>)。</li>
+  <li><strong>管理画面のログイン</strong>: 8 時間操作しないか、ログインから 12 時間たつと、管理画面からログアウトします。読み直したときに「ログインしていません」と出たら、<code>nakama</code> をもう一度実行します。右上の「ログアウト」で自分から終えることもできます。これは AWS のログイン (<a href="#login">2</a>) とは別のものです。</li>
+  <li><strong>ほかのユーザー</strong>: Linux では、同じパソコンのほかのユーザーからの接続を断ります。ただし、自分のユーザーで動くプログラムは、ターミナルで nakama を実行するのと同じことができます。これはコマンドで使うときと同じで、管理画面では防げません。</li>
+  <li><strong>コマンドとの関係</strong>: 管理画面の操作は、同じ nakama のコマンドを実行します。結果はコマンドで実行したときと同じで、管理画面とターミナルを混ぜて使ってもかまいません。ただし、同じ環境に対してターミナルと管理画面から同時に操作しないでください。</li>
+  <li><strong>管理画面に無いもの</strong>: ターミナルに入る (<code>nakama aws shell</code>)、手元の VS Code からつなぐ設定 (<code>nakama aws ssh setup</code>)、任意のポートの転送 (<code>nakama aws tunnel</code> の <code>-L</code>)、aws コマンドを会社のプロキシの下で使うシェル (<code>nakama aws cli shell</code>) は、ターミナルで行います (<a href="05-use.html">第 5 章</a>、<a href="02-proxy-cert.html#cli-shell">第 2 章の 5</a>)。code-server の中のターミナルも使えます。</li>
+</ul>
+<p>管理画面が開かない、使えなくなったときの対処は<a href="07-troubleshoot.html#panel">第 7 章</a>にあります。</p>
+
+<h2 id="map">14. 画面とコマンドの対応</h2>
+<p>管理画面の操作と、同じことをするコマンドの一覧です。コマンドに移るときや、人に手順を伝えるときに使ってください。全コマンドは<a href="08-reference.html">第 8 章</a>にあります。</p>
+<div class="table-wrap">
+<table>
+  <caption class="cmd-caption">画面の操作とコマンド</caption>
+  <thead><tr><th scope="col">画面</th><th scope="col">操作</th><th scope="col">コマンド</th></tr></thead>
+  <tbody>
+    <tr><td>インスタンス</td><td>一覧 / 起動 / 停止</td><td><code>nakama aws list</code> / <code>nakama aws start dev01</code> / <code>nakama aws stop dev01</code></td></tr>
+    <tr><td>インスタンス</td><td><code>code</code> / <code>kirocrew</code></td><td><code>nakama aws code dev01</code> / <code>nakama aws kirocrew dev01</code></td></tr>
+    <tr><td>作成</td><td>作成</td><td><code>nakama aws create dev01 --instance-type t3.medium</code></td></tr>
+    <tr><td>詳細</td><td>変更 / 更新 / プロビジョニング</td><td><code>nakama aws edit</code> / <code>nakama aws update</code> / <code>nakama aws provision</code></td></tr>
+    <tr><td>詳細</td><td>CloudFront の追加 / 削除</td><td><code>nakama aws cloudfront add</code> / <code>nakama aws cloudfront delete</code></td></tr>
+    <tr><td>詳細</td><td>削除</td><td><code>nakama aws delete dev01</code></td></tr>
+    <tr><td>詳細 / バックアップ</td><td>バックアップを取る / メモ / 復元 / 削除</td><td><code>nakama aws backup create</code> / <code>nakama aws backup note</code> / <code>nakama aws restore</code> / <code>nakama aws backup delete</code></td></tr>
+    <tr><td>許可リスト</td><td>追加 / 削除 / 古いものを削除 / すべて削除</td><td><code>nakama aws acl add</code> / <code>nakama aws acl delete</code> / <code>nakama aws acl prune</code> / <code>nakama aws acl delete all</code></td></tr>
+    <tr><td>アカウント</td><td>ログイン / 使う / 保存 / 既定に戻す / 削除</td><td><code>nakama aws login</code> / <code>nakama aws profile load</code> / <code>nakama aws profile save</code> / <code>nakama aws profile unload</code> / <code>nakama aws profile delete</code></td></tr>
+    <tr><td>システム</td><td>init / 診断 / バージョン</td><td><code>nakama aws init</code> / <code>nakama aws doctor</code> / <code>nakama version --check</code></td></tr>
+    <tr><td>システム / 詳細</td><td>ポート転送の再起動 / 停止 / 待ち受けているポート</td><td><code>nakama aws tunnel restart</code> / <code>nakama aws tunnel stop</code> / <code>nakama aws tunnel suggest</code></td></tr>
+  </tbody>
+</table>
+</div>
+
+<nav class="pager" aria-label="章の移動">
+  <a href="index.html">← 前へ: はじめに</a>
+  <a href="01-install.html">次へ: 第 1 章 インストールとサインイン →</a>
+</nav>
+</main>
+</div>
+
+<footer class="site-footer">
+  nakama チュートリアル ブラウザ編。管理画面の画像は <code>tools/gen-panel-screenshots</code> (<code>make screenshots</code>) で撮っています。
+</footer>
+</body>
+</html>

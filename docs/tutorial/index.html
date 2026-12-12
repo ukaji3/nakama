@@ -21,6 +21,7 @@
   <p class="toc-label" id="toc-chapters">目次</p>
   <ol>
     <li><a href="index.html" aria-current="page">はじめに</a></li>
+    <li><a href="browser.html">ブラウザで使う (管理画面)</a></li>
     <li><a href="01-install.html">インストールとサインイン</a></li>
     <li><a href="02-proxy-cert.html">会社のプロキシと証明書</a></li>
     <li><a href="03-init.html">土台を用意する</a></li>
@@ -34,11 +35,12 @@
 
 <main id="main">
 <h1>nakama チュートリアル</h1>
-<p class="lead">AWS 上に「ブラウザだけで使える開発環境」を数コマンドで作る道具、nakama の使い方を一から説明します。Windows や証明書のしくみに詳しくなくても読み進められるように書いています。</p>
+<p class="lead">AWS 上に「ブラウザだけで使える開発環境」を作る道具、nakama の使い方を一から説明します。コマンドを打たずに、ブラウザの画面のボタンでも使えます。Windows や証明書のしくみに詳しくなくても読み進められるように書いています。</p>
 
 <h2>nakama で何ができるのか</h2>
 <p>手元のパソコンのメモリが足りず、開発ツールが重くて動かない。そんなときに、開発環境そのものを AWS (クラウド) 側に置いてしまうのが nakama です。</p>
 <ul>
+  <li><strong>ブラウザの画面から操作できます。</strong> <code>nakama</code> を実行すると (Windows では <code>nakama.exe</code> をダブルクリックすると)、ブラウザに管理画面が開き、ログインから作成、起動と停止、バックアップと削除まで、ボタンで行えます (<a href="browser.html">ブラウザ編</a>)</li>
   <li><strong>ブラウザで VS Code が開きます。</strong> クラウド上で動く VS Code (<a href="https://github.com/coder/code-server">code-server</a>) に、ブラウザからアクセスします。手元に開発ツールを入れる必要はありません</li>
   <li><strong>手元の VS Code からも使えます。</strong> デスクトップ版の VS Code や JetBrains、素の <code>ssh</code> からも接続できます</li>
   <li><strong>止めればお金がほとんどかからない構成も選べます。</strong> 外向き通信の中継に NAT インスタンスを選ぶと、停止中に残るのはディスクの保管料と WAF の基本料金だけです。新しく始める場合の既定の NAT ゲートウェイは、攻撃を受ける面が小さい代わりに、止めていても料金がかかります (<a href="03-init.html#nat">第 3 章</a>)</li>
@@ -52,7 +54,12 @@
 </figure>
 
 <h2>このチュートリアルの読み方</h2>
-<p>最初から順に読めば、初回のセットアップから日々の運用までひととおり分かります。急いでいる場合は次の順で読んでください。</p>
+<p>使い方は 2 通りあり、どちらでも同じことができます。途中で混ぜてもかまいません。</p>
+<ul>
+  <li><strong>ブラウザで使う</strong> (コマンドに慣れていない人に): <a href="01-install.html#install">第 1 章の 1</a> (Windows) か <a href="01-install.html#other-os">2</a> (macOS / Linux) で nakama を入れ、あとは<a href="browser.html">ブラウザ編</a>を上から読みます。画面の画像で手順を説明しています。</li>
+  <li><strong>コマンドで使う</strong>: 第 1 章から順に読みます。初回のセットアップから日々の運用まで、コマンドでひととおり分かります。</li>
+</ul>
+<p>どちらの場合も、初回の流れは次のとおりです。</p>
 
 <figure>
   <img width="920" height="250" src="img/flow-first-time.svg" alt="初回セットアップは、サインイン (約1分)、基盤を作る (約3分)、環境を作る (数分)、使い始める (数秒) の4ステップ。">
@@ -60,6 +67,7 @@
 </figure>
 
 <ul class="cards" role="list">
+  <li><a href="browser.html"><span class="num">ブラウザ編</span><span class="name">管理画面で使う</span><span class="desc">コマンドを打たずに、ブラウザの画面のボタンで、ログインから作成、code-server と Kiro Crew を開く、バックアップと削除まで行います。</span></a></li>
   <li><a href="01-install.html"><span class="num">第 1 章</span><span class="name">インストールとサインイン</span><span class="desc">nakama を Windows に入れて、AWS にサインインします。複数の AWS アカウントの切り替えも扱います。</span></a></li>
   <li><a href="02-proxy-cert.html"><span class="num">第 2 章</span><span class="name">会社のプロキシと証明書</span><span class="desc">「証明書エラー」がなぜ起きるのかを図で説明し、<code>nakama aws cli shell</code> の使い方を示します。</span></a></li>
   <li><a href="03-init.html"><span class="num">第 3 章</span><span class="name">土台を用意する</span><span class="desc">ネットワークなどの共通部分を作ります。CloudFront 経由で開くときの接続元 IP の許可と、料金の考え方もここで。</span></a></li>
@@ -94,7 +102,10 @@
 
 <dl class="terms">
   <dt>CLI (コマンドラインインターフェース)</dt>
-  <dd>文字を打ってソフトを操作する方式のこと。nakama は CLI の道具で、Windows では PowerShell などの黒い (または青い) 画面で使います。</dd>
+  <dd>文字を打ってソフトを操作する方式のこと。nakama は CLI の道具で、Windows では PowerShell などの黒い (または青い) 画面で使います。ブラウザの管理画面からも使えます。</dd>
+
+  <dt>管理画面</dt>
+  <dd>nakama をブラウザで操作する画面。<code>nakama</code> を実行すると (Windows では <code>nakama.exe</code> をダブルクリックすると) 開き、実行したウィンドウを閉じるまで使えます (<a href="browser.html">ブラウザ編</a>)。</dd>
 
   <dt>環境変数</dt>
   <dd>プログラムに設定を渡すための「名前と値」の組。PowerShell では <code>$env:名前 = "値"</code> と打つと、そのウィンドウの中だけで設定され、閉じれば消えます。</dd>
@@ -152,11 +163,12 @@
   <pre><code>nakama version</code></pre>
   <p>コマンドの実行結果は、点線の枠で示します。</p>
   <pre class="output"><code>0.17.0 (6c34716, 2026-09-03T17:35:42Z)</code></pre>
+  <p>ブラウザ編の画面の画像は、実在しないアカウントと環境を表示させて撮ったものです。</p>
 </div>
 
 <nav class="pager" aria-label="章の移動">
   <span class="spacer">&nbsp;</span>
-  <a href="01-install.html">次へ: 第 1 章 インストールとサインイン →</a>
+  <a href="browser.html">次へ: ブラウザ編 管理画面で使う →</a>
 </nav>
 </main>
 </div>

@@ -4,13 +4,15 @@
 標準ライブラリのみを使用する。docs/tutorial/ を対象に次を検査する:
 
 1. 内部リンク切れ (ファイル・アンカーの両方)
-2. 画像の実体 / alt 属性 / figure ごとの figcaption
+2. 画像の実体 / alt 属性 / figure ごとの figcaption / width と height が
+   画像の実際の寸法と合うか (PNG は等倍か 2 倍、SVG は viewBox)
 3. 本文に登場する nakama コマンドとフラグが実仕様に存在するか
 4. <code> の外に生で書かれたコマンド (検査漏れの温床)
 5. HTML の構造 (タグの対応、必須要素、重複 id、見出し階層)
 6. 表のヘッダー関連付け (th の scope)
 7. 全ページで目次が揃っているか、aria-current が自分のページを指しているか
-8. 生成した図がすべてどこかのページで使われているか
+8. 生成した図と画面の画像 (img/ の SVG と PNG) がすべてどこかのページで
+   使われているか
 9. (NAKAMA_BIN を指定した場合) 検査用のコマンド定数が実バイナリと一致するか
 
 使い方:
@@ -27,6 +29,7 @@ from __future__ import annotations
 import html.parser
 import os
 import re
+import struct
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -34,6 +37,7 @@ ROOT = os.path.dirname(HERE)  # docs/tutorial
 
 PAGES = [
     "index.html",
+    "browser.html",
     "01-install.html",
     "02-proxy-cert.html",
     "03-init.html",
@@ -211,7 +215,8 @@ class Collector(html.parser.HTMLParser):
         if tag == "nav" and "toc" in a.get("class", ""):
             self.in_toc = True
         if tag == "img":
-            self.images.append({"src": a.get("src", ""), "alt": a.get("alt", "\0")})
+            self.images.append({"src": a.get("src", ""), "alt": a.get("alt", "\0"),
+                                "width": a.get("width", ""), "height": a.get("height", "")})
         if tag == "figure":
             self.figures += 1
             self.figure_depth += 1
@@ -257,6 +262,43 @@ class Collector(html.parser.HTMLParser):
     def handle_data(self, data: str) -> None:
         if self._in_title:
             self.title += data
+
+
+def image_size(path: str) -> tuple[float, float] | None:
+    """画像の実際の寸法 (PNG はピクセル、SVG は viewBox) を返す。"""
+    if path.endswith(".png"):
+        with open(path, "rb") as fh:
+            head = fh.read(24)
+        if head[:8] != b"\x89PNG\r\n\x1a\n" or head[12:16] != b"IHDR":
+            return None
+        w, h = struct.unpack(">II", head[16:24])
+        return float(w), float(h)
+    if path.endswith(".svg"):
+        with open(path, encoding="utf-8") as fh:
+            m = re.search(r'viewBox="\s*[-0-9.]+\s+[-0-9.]+\s+([0-9.]+)\s+([0-9.]+)\s*"', fh.read(4096))
+        if m:
+            return float(m.group(1)), float(m.group(2))
+    return None
+
+
+def check_image_size(page: str, img: dict[str, str], path: str) -> None:
+    """width / height が画像の寸法 (PNG は等倍か 2 倍) と合うかを確認する。
+
+    合わないと、ブラウザは画像を読み込むまで違う大きさの枠を取り、読み
+    込んだあとで縦横比が崩れるか、ページが動く。
+    """
+    try:
+        w, h = float(img["width"]), float(img["height"])
+    except ValueError:
+        problem(page, f"img needs numeric width and height: {img['src']}")
+        return
+    size = image_size(path)
+    if size is None:
+        problem(page, f"cannot read the size of {img['src']}")
+        return
+    scales = (1, 2) if path.endswith(".png") else (w and size[0] / w,)
+    if not any(s and abs(size[0] - w * s) < 0.5 and abs(size[1] - h * s) < 0.5 for s in scales):
+        problem(page, f"img width/height {img['width']}x{img['height']} do not match {img['src']} ({size[0]:g}x{size[1]:g})")
 
 
 def strip_code_text(src: str) -> str:
@@ -429,6 +471,8 @@ def main() -> None:
             target = os.path.normpath(os.path.join(ROOT, img["src"]))
             if not os.path.exists(target):
                 problem(page, f"image not found: {img['src']}")
+            else:
+                check_image_size(page, img, target)
 
         # -- 目次
         if c.toc_links[:len(PAGES)] != PAGES:
@@ -456,11 +500,11 @@ def main() -> None:
             if anchor and target in parsed and anchor not in parsed[target].ids:
                 problem(page, f"anchor #{anchor} does not exist in {target}")
 
-    # -- 生成した図がすべて使われているか
+    # -- 生成した図と画面の画像がすべて使われているか
     img_dir = os.path.join(ROOT, "img")
     used = {os.path.basename(i["src"]) for c in parsed.values() for i in c.images}
     for name in sorted(os.listdir(img_dir)):
-        if name.endswith(".svg") and name not in used:
+        if name.endswith((".svg", ".png")) and name not in used:
             problem("img/", f"{name} is generated but not referenced by any page")
 
     if binary := os.getenv("NAKAMA_BIN"):

@@ -250,6 +250,15 @@ figure { overflow-x: auto; }
   figure img { min-width: 620px; }
 }
 
+/* 画面の画像 (管理画面などのスクリーンショット)。画像も白地なので、
+   枠で本文と見分けられるようにする。2 倍の解像度で撮ってあり、
+   縮めて表示しても文字は読める。画像は元の大きさの画像へのリンク。 */
+figure.screen img {
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+}
+figure.screen a { display: block; }
+
 figcaption {
   font-size: 0.88rem;
   color: #4b5563;
