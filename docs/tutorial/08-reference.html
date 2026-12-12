@@ -210,6 +210,8 @@
     <tr><td><code>~/.config/nakama/aws_config</code></td><td>上記から生成される AWS 形式の設定 (nakama 専用)</td></tr>
     <tr><td><code>~/.config/nakama/tunnels/&lt;名前&gt;.json</code></td><td>ポート転送の状態 (<code>tunnel stop</code> で削除)</td></tr>
     <tr><td><code>~/.config/nakama/router.json</code></td><td><code>*.nakama.localhost</code> のアドレスで行き先を選ぶ入口 (ルーター) の状態 (ルーターが終わると削除)</td></tr>
+    <tr><td><code>~/.config/nakama/panel.json</code></td><td>管理画面 (<code>nakama</code> / <code>nakama ui</code>) が動いているあいだの状態 (管理画面が終わると削除)</td></tr>
+    <tr><td><code>~/.config/nakama/ops/&lt;ID&gt;/</code></td><td>管理画面から始めた操作のコマンド、ログ、結果 (「操作の履歴」に表示。終わってから 7 日で削除)</td></tr>
     <tr><td><code>~/.config/nakama/ssh/&lt;名前&gt;.conf</code></td><td>ssh 設定のスニペット</td></tr>
     <tr><td><code>~/.config/nakama/aws-ca-bundle.pem</code></td><td><code>cli shell</code> が作る証明書ファイル (公開証明書のみ)</td></tr>
     <tr><td><code>~/.aws/login/cache/</code></td><td>サインイン情報のキャッシュ (AWS 公式の <code>aws login</code> と共有)</td></tr>

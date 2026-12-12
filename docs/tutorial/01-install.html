@@ -88,7 +88,7 @@ check:  AWS endpoint reachable with these settings
 panel:  http://control.nakama.localhost:18888/ (opened in your browser; it runs until this window closes)
 
 Type `nakama --help` to see the commands, and `exit` to close this window.</code></pre>
-    <p>同時に、ブラウザで nakama の管理画面が開きます。コマンドを打たずに、ボタンで操作したいときに使います (<a href="05-use.html#panel">第 5 章</a>)。ウィンドウを閉じると管理画面も止まります。</p>
+    <p>同時に、ブラウザで nakama の管理画面が開きます。コマンドを打たずに、ボタンで操作したいときに使います。使い方は<a href="browser.html">ブラウザ編</a>にあり、この先はブラウザ編だけを読んで進めることもできます。ウィンドウを閉じると管理画面も止まります。</p>
     <p>このウィンドウでは、どのフォルダーにいても <code>nakama</code> と打つだけで実行できます (<code>path:</code> の行のとおり、nakama.exe の場所が PATH = コマンドを探す場所の一覧の先頭に入っています)。会社のプロキシの設定も自動で入ります (<code>proxy:</code> 以降の行。読み方は<a href="02-proxy-cert.html#cli-shell">第 2 章</a>)。ウィンドウは自分のユーザーフォルダーで開きます。<code>exit</code> と打つか、ウィンドウを閉じれば終わります。</p>
     <div class="callout warn" role="note">
       <span class="title">「Windows によって PC が保護されました」と出た場合</span>
@@ -136,6 +136,7 @@ mkdir -p /tmp/nakama &amp;&amp; tar -xzf /tmp/nakama.tar.gz -C /tmp/nakama
 sudo install -m 0755 /tmp/nakama/nakama /usr/local/bin/nakama
 nakama version</code></pre>
 <p>macOS では <code>linux</code> の代わりに <code>darwin</code>、Apple Silicon なら <code>darwin_arm64</code> (または両対応の <code>darwin_universal</code>) を選びます。</p>
+<p>ターミナルで引数を付けずに <code>nakama</code> とだけ打つと、ブラウザで管理画面が開きます (<a href="browser.html#open">ブラウザ編</a>)。</p>
 
 <div class="callout tip" role="note" id="new-version">
   <span class="title">新しい版が出ているかを確かめる</span>
@@ -150,7 +151,7 @@ nakama version</code></pre>
 <p class="cmd-caption">PowerShell で実行</p>
 <pre><code>nakama aws login</code></pre>
 
-<p>次のように進みます。</p>
+<p>管理画面を使っているなら、コマンドの代わりに管理画面の「ログイン」のボタンを押します (<a href="browser.html#login">ブラウザ編の 2</a>)。コマンドでは、次のように進みます。</p>
 <ol class="steps" role="list">
   <li><p>ブラウザが自動で開きます (開かない場合は、画面に表示された URL を自分でブラウザに貼り付けます)。</p></li>
   <li><p>AWS のサインイン画面が出たら、ふだん使っている AWS のユーザーでログインします。すでにブラウザで AWS コンソールにログイン済みなら、確認画面だけで済みます。</p></li>
@@ -186,7 +187,7 @@ nakama version</code></pre>
 </div>
 
 <h2 id="profile">5. 複数の AWS アカウントを使う</h2>
-<p>仕事用と個人用など、複数の AWS アカウントを切り替えて使う場合は <code>profile</code> を使います。サインインしたセッションに名前を付けて保存し、あとから選び直せます。</p>
+<p>仕事用と個人用など、複数の AWS アカウントを切り替えて使う場合は <code>profile</code> を使います。サインインしたセッションに名前を付けて保存し、あとから選び直せます。管理画面では「アカウント」の画面で行います (<a href="browser.html#accounts">ブラウザ編の 10</a>)。</p>
 
 <p class="cmd-caption">PowerShell で実行 (アカウント A とアカウント B を登録する例)</p>
 <pre><code>nakama aws login                          # アカウント A にサインイン

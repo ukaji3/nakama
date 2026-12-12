@@ -42,7 +42,7 @@
 
 <main id="main">
 <h1>第 6 章 日々の運用</h1>
-<p class="lead">作った環境を長く使うための操作です。<strong>まず覚えるのは <code>stop</code> だけで十分です</strong> (使い終わったら止める)。</p>
+<p class="lead">作った環境を長く使うための操作です。<strong>まず覚えるのは <code>stop</code> だけで十分です</strong> (使い終わったら止める)。この章の操作は、すべて管理画面のボタンでも行えます (<a href="browser.html#daily">ブラウザ編の 6〜8</a>)。</p>
 
 <h2 id="daily">1. 起動と停止 (毎日使うもの)</h2>
 <p class="cmd-caption">PowerShell で実行</p>
@@ -73,7 +73,7 @@ web01                 i-0fedcba9876543210    running    VSCODE  t3.medium      d
 </div>
 
 <h2 id="backup">2. バックアップと復元</h2>
-<p>ディスクの内容をまるごと控えておけます。大きな変更をする前に取っておくと安心です。</p>
+<p>ディスクの内容をまるごと控えておけます。大きな変更をする前に取っておくと安心です。管理画面では、環境の詳細の画面と「バックアップ」の画面で行います (<a href="browser.html#backup">ブラウザ編の 7</a>)。</p>
 
 <figure>
   <img width="900" height="370" src="img/backup-restore.svg" alt="backup create で現在のディスクからスナップショット (世代) を作る。restore --label で選んだ世代の内容にディスクを戻すが、現在の内容は上書きされ元に戻せない。update はアップデート前に自動でバックアップを取る。">
@@ -149,7 +149,7 @@ The instance is left stopped.
 </div>
 
 <h2 id="update">3. アップデート</h2>
-<p>OS のパッケージ、code-server、AWS CLI、Kiro Crew を最新にします。</p>
+<p>OS のパッケージ、code-server、AWS CLI、Kiro CLI、Kiro Crew を最新にします。管理画面では、環境の詳細の画面の「更新」で行います (<a href="browser.html#daily">ブラウザ編の 6</a>)。</p>
 <pre><code>nakama aws update dev01
 nakama aws update dev01 --keep 5 --yes    # 自動バックアップを 5 世代までに制限し、確認を省略</code></pre>
 
@@ -183,6 +183,7 @@ nakama aws update dev01 --keep 5 --yes    # 自動バックアップを 5 世代
 </div>
 
 <h2 id="edit">4. 大きさとディスクの変更</h2>
+<p>管理画面では、環境の詳細の画面の「インスタンスタイプを変える」と「ディスクを広げる」で行います (<a href="browser.html#daily">ブラウザ編の 6</a>)。</p>
 <h3>ディスクを増やす</h3>
 <pre><code>nakama aws edit dev01 --ebs 60</code></pre>
 <p>ディスクを 60 GiB に拡張します (GiB はギガバイトとほぼ同じ単位です)。<strong>作成時のディスクは 20 GiB</strong> なので、上の例は 3 倍にする指定です。ディスク側の拡張だけでなく、OS 側での認識 (パーティションとファイルシステムの拡張) まで自動で行われます。この作業は環境の中で実行するため、<strong>起動している状態で実行してください</strong> (停止中なら先に <code>nakama aws start</code>)。</p>
@@ -206,6 +207,7 @@ nakama aws edit dev01 --instance-type t3.medium --yes    # 確認を省略</code
 
 <h2 id="delete">5. 削除</h2>
 <pre><code>nakama aws delete dev01</code></pre>
+<p>管理画面では、環境の詳細の画面のいちばん下の「インスタンスを削除」で行い、確認のために環境の名前の入力を求めます (<a href="browser.html#delete">ブラウザ編の 8</a>)。</p>
 <p>確認のあと、次の順で削除します: (CloudFront の入口があれば) CloudFront distribution → VPC Origin → EC2 インスタンス → ENI (ネットワークインターフェース) → セキュリティグループ → SSM のパラメータ。CloudFront があると<strong>全体で 15〜20 分ほどかかります</strong> (CloudFront の反映待ちが大半です)。無ければ、サーバーの削除を待つだけです。土台 (<code>init</code> で作った VPC や WAF) はそのまま残ります。環境は残して CloudFront の入口だけを外すときは、<code>nakama aws cloudfront delete</code> を使います (<a href="04-create.html#cloudfront">第 4 章</a>)。</p>
 
 <div class="callout danger" role="note">
