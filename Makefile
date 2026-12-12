@@ -70,6 +70,10 @@ notices: ## THIRD-PARTY-NOTICES を再生成
 notices-check: ## THIRD-PARTY-NOTICES の鮮度を検証 (CI 相当)
 	$(GO) run ./tools/gen-third-party-notices -check
 
+.PHONY: screenshots
+screenshots: ## チュートリアルの管理画面の画像を撮り直す (要 Chrome。CHROME=<パス> で指定可)
+	$(GO) run ./tools/gen-panel-screenshots -out docs/tutorial/img -version $(shell git describe --tags --abbrev=0 2>/dev/null || echo dev) $(if $(CHROME),-chrome $(CHROME))
+
 .PHONY: lint
 lint: ## golangci-lint (要インストール)
 	@command -v golangci-lint >/dev/null || { echo "golangci-lint not installed: https://golangci-lint.run/"; exit 1; }
