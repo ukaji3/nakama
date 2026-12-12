@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // browser is a headless Chrome driven over the DevTools pipe.
@@ -170,15 +171,25 @@ func startBrowser(ctx context.Context, bin, work string, extraArgs []string) (*b
 	return b, nil
 }
 
-// logTail is the end of Chrome's own output, for error messages.
+// logTailBytes bounds the part of Chrome's output an error message
+// quotes.
+const logTailBytes = 2000
+
+// logTail is the end of Chrome's own output, for error messages: at
+// most logTailBytes, cut at the start of a character so that a
+// multi-byte one (Japanese messages or paths) is never split.
 func (b *browser) logTail() string {
 	data, err := os.ReadFile(b.logPath)
 	if err != nil {
 		return "unreadable"
 	}
 	s := strings.TrimSpace(string(data))
-	if len(s) > 2000 {
-		s = "…" + s[len(s)-2000:]
+	if len(s) > logTailBytes {
+		cut := len(s) - logTailBytes
+		for cut < len(s) && !utf8.RuneStart(s[cut]) {
+			cut++
+		}
+		s = "…" + s[cut:]
 	}
 	if s == "" {
 		return "none"
