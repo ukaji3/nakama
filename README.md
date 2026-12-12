@@ -1,6 +1,16 @@
 # nakama
 
-`nakama` は、ブラウザで使える VS Code ([coder/code-server](https://github.com/coder/code-server)) の開発環境を、AWS 上に数コマンドで作って管理する CLI です。手元のパソコンでは重い開発 (Node.js のビルドなど) を、AWS のマシンに任せられます。
+`nakama` は、ブラウザで使える VS Code ([coder/code-server](https://github.com/coder/code-server)) の開発環境を、AWS 上に作って管理するツールです。手元のパソコンでは重い開発 (Node.js のビルドなど) を、AWS のマシンに任せられます。操作は、ブラウザの管理画面のボタンでも、コマンドでもできます。
+
+## ブラウザで使う
+
+引数なしで `nakama` を実行すると (Windows では `nakama.exe` をダブルクリックすると)、ブラウザで管理画面 (`http://control.nakama.localhost:18888/`) が開きます。AWS へのログインから、開発環境の作成・起動・停止、code-server と Kiro Crew を開く、バックアップ・復元・削除まで、ボタンで操作できます。
+
+![nakama の管理画面のインスタンスの一覧。dev01 (running) には code・kirocrew・停止・詳細のボタン、dev02 と box01 (stopped) には起動と詳細のボタンがあり、下に最近の操作が並ぶ](docs/tutorial/img/browser-home.png)
+
+使い方は、画面の画像つきの[ブラウザ編](docs/tutorial/browser.html)にあります (画像のアカウントと環境は実在しない例です)。
+
+## コマンドで使う
 
 ```bash
 nakama aws login                       # ブラウザの AWS コンソールのセッションでサインイン
@@ -9,19 +19,17 @@ nakama aws create dev01 --instance-type t3.medium
 nakama aws code dev01                  # SSM 経由でブラウザで開く (パスワードの入力も自動)
 ```
 
-コマンドに慣れていなければ、引数なしで `nakama` を実行してください (Windows では `nakama.exe` をダブルクリック)。ブラウザで管理画面 (`http://control.nakama.localhost:18888/`) が開き、ログインから作成・起動・バックアップ・復元・削除、code-server と Kiro Crew を開くところまで、ボタンで操作できます。
-
 初めての人は、[チュートリアル](docs/tutorial/index.html)から読んでください。
 
 ## 特徴
 
+- **ブラウザの管理画面**: `nakama` (または `nakama ui`) で開く。画面の操作は同じ nakama のコマンドを実行し、ウィンドウを閉じても途中で止まらない。管理画面に入れるのは、nakama が開いたブラウザだけ (1 回限りのコードとセッション。Linux では、ほかの OS のユーザーからの接続も断る)
 - **ブラウザだけで開発**: code-server に、手元の `localhost` から Session Manager (SSM) のポート転送でつなぐ。開発環境ごとに `http://code-server.<名前>.nakama.localhost:18888` のアドレスが付くので、いくつ開いてもポートを覚えなくてよい。開発環境にはインターネットから届く入口が無く、切れても自動でつなぎ直す。必要な開発環境にだけ、CloudFront 経由の HTTPS の入口 (IP の許可リスト制) を足せる (`nakama aws cloudfront add`)。手元に入れるのは nakama だけ
 - **外向き通信の中継を選べる**: AWS が管理する NAT Gateway (新しい環境の既定。nakama が管理する OS が無い。常時課金) か、開発環境の電源に合わせて自動で止まる NAT インスタンス (止めればほぼ無料) を `init --nat` で選び、あとから切り替えられる
 - **aws CLI も SSH も不要**: サインインも、シェル (`shell`)・ポート転送 (`tunnel`)・ssh 接続 (`ssh`) も nakama だけで動く。受信ポートは開けない
 - **会社のプロキシにそのまま対応**: Windows のプロキシ設定と OS の証明書ストアを自動で使う
 - **安全側の既定**: ブラウザは SSM 経由 (IAM で認証)。開発環境の security group は受信の規則を持たない。CloudFront は求めたときだけ作り、アクセスを IP の許可リスト制にする。パスワードは AWS 上で管理し、手元のディスクには残さない。`~/.aws/config` は書き換えない
 - **Kiro CLI と Kiro Crew を最初から導入** (`create --no-kiro` で省略)
-- **ブラウザの管理画面**: `nakama` (または `nakama ui`) で開く。画面の操作は同じ nakama のコマンドを実行し、ウィンドウを閉じても途中で止まらない。管理画面に入れるのは、nakama が開いたブラウザだけ (1 回限りのコードとセッション。Linux では、ほかの OS のユーザーからの接続も断る)
 
 ## インストール
 
@@ -61,7 +69,7 @@ tar -xzf "nakama_${VERSION}_linux_amd64.tar.gz" nakama && sudo install -m 0755 n
 | `nakama aws kirocrew` | Kiro Crew の画面をブラウザで開く (`code` と同じく既定は SSM 経由で、`http://kirocrew.<名前>.nakama.localhost:18888` を開く) |
 | `nakama aws start` / `stop` / `delete` | 起動 / 停止 / 削除 |
 | `nakama aws backup` / `restore` | バックアップ / 復元 |
-| `nakama aws update` / `edit` | OS・code-server・AWS CLI・Kiro Crew の更新 / 大きさやディスクの変更 |
+| `nakama aws update` / `edit` | OS・code-server・AWS CLI・Kiro CLI・Kiro Crew の更新 / 大きさやディスクの変更 |
 | `nakama aws provision` | 初期セットアップ (preset、dotfiles、スクリプト) のやり直しや追加 |
 | `nakama aws doctor` | 環境の自己診断 (読み取り専用) |
 | `nakama aws cli shell` | aws CLI を会社のプロキシの下で使えるシェルを開く (Windows) |
@@ -115,6 +123,7 @@ v0.30.0 で、次のコマンドとフラグの名前を変えました ([ADR 00
 ## ドキュメント
 
 - [チュートリアル](docs/tutorial/index.html): インストールから日々の運用、困ったときの対処まで
+- [ブラウザ編](docs/tutorial/browser.html): 管理画面の使い方 (画面の画像つき)
 - [コマンド早見表](docs/tutorial/08-reference.html): 全コマンドとオプション、環境変数、ファイルの置き場所
 - 開発者向けの資料: [要件定義](docs/requirements.md)、[設計](docs/design.md)、[設計判断の記録 (ADR)](docs/adr/)
 
