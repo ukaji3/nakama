@@ -20,6 +20,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func TestShotsAreWellFormed(t *testing.T) {
@@ -402,6 +403,40 @@ func TestBrowserEnvKeepsChromeInItsDirectory(t *testing.T) {
 		if st, err := os.Stat(vars[k]); err != nil || !st.IsDir() {
 			t.Errorf("%s does not exist: %v", k, err)
 		}
+	}
+}
+
+func TestLogTailKeepsWholeCharacters(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	write := func(name, text string) *browser {
+		t.Helper()
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return &browser{logPath: p}
+	}
+	// 3-byte characters, so most cut points fall inside one.
+	for _, prefix := range []string{"", "a", "ab"} {
+		long := prefix + strings.Repeat("ログ", 700) + "最後の行"
+		got := write("long"+prefix, long).logTail()
+		if !utf8.ValidString(got) {
+			t.Errorf("prefix %q: the tail is not valid UTF-8", prefix)
+		}
+		body := strings.TrimPrefix(got, "…")
+		if body == got || len(body) > logTailBytes || len(body) < logTailBytes-utf8.UTFMax || !strings.HasSuffix(long, body) {
+			t.Errorf("prefix %q: tail of %d bytes is not the end of the log", prefix, len(body))
+		}
+	}
+	if got := write("short", "  started\n").logTail(); got != "started" {
+		t.Errorf("short log: %q", got)
+	}
+	if got := write("empty", "\n").logTail(); got != "none" {
+		t.Errorf("empty log: %q", got)
+	}
+	if got := (&browser{logPath: filepath.Join(dir, "missing")}).logTail(); got != "unreadable" {
+		t.Errorf("missing log: %q", got)
 	}
 }
 
