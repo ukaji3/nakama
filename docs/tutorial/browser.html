@@ -148,10 +148,10 @@
 </div>
 <p>同じことをするコマンドは <code>nakama aws create dev01 --instance-type t3.medium</code> です。</p>
 
-<h2 id="code">5. code-server と Kiro Crew を開く</h2>
-<p>上のメニューの「インスタンス」が一覧です。動いている (<code>running</code>) 開発環境には、<code>code</code> と <code>kirocrew</code> のボタンが出ます。</p>
+<h2 id="code">5. code-server、Kiro Crew、シェルを開く</h2>
+<p>上のメニューの「インスタンス」が一覧です。動いている (<code>running</code>) 開発環境には、<code>code</code>、<code>kirocrew</code>、<code>shell</code> のボタンが出ます。</p>
 <figure class="screen">
-  <a href="img/browser-home.png"><img width="1100" height="810" src="img/browser-home.png" alt="インスタンスの一覧。dev01 (vscode、running、t3.medium) には code、kirocrew、停止、詳細のボタン、dev02 (vscode、stopped、t3.large) と box01 (bare、stopped、t4g.small) には起動と詳細のボタンがある。下に最近の操作として stop dev02、update dev01、backup create dev01、acl add、create dev02 が並び、どれも succeeded。"></a>
+  <a href="img/browser-home.png"><img width="1100" height="810" src="img/browser-home.png" alt="インスタンスの一覧。dev01 (vscode、running、t3.medium) には code、kirocrew、shell、停止、詳細のボタン、dev02 (vscode、stopped、t3.large) と box01 (bare、stopped、t4g.small) には起動と詳細のボタンがある。下に最近の操作として stop dev02、update dev01、backup create dev01、acl add、create dev02 が並び、どれも succeeded。"></a>
   <figcaption><strong>図 B-7: インスタンスの一覧。</strong> 止まっている環境には「起動」、動いている環境には「停止」が出ます。下の「最近の操作」は、この画面から行った操作です。</figcaption>
 </figure>
 <ol class="steps">
@@ -180,12 +180,28 @@
 </ul>
 <p>同じことをするコマンドは <code>nakama aws code dev01</code> と <code>nakama aws kirocrew dev01</code> です (<a href="05-use.html#code">第 5 章の 2</a>)。軽量版 (<code>--bare</code>) の環境には code-server が無いので、<code>code</code> のボタンは出ません。</p>
 
+<h3 id="shell">シェルを開く</h3>
+<p><code>shell</code> を押すと、新しいタブに開発環境のターミナルが開きます。<code>nakama aws shell dev01</code> と同じシェルで、<code>ubuntu</code> のユーザーで入ります (<a href="05-use.html#shell">第 5 章の 3</a>)。軽量版の環境でも使えます。</p>
+<figure class="screen">
+  <a href="img/browser-shell.png"><img width="1100" height="776" src="img/browser-shell.png" alt="新しいタブに開いたシェルの画面。上の帯に「nakama」「shell dev01」と緑の「接続しました」、右にコピーと貼り付けのキーの説明がある。暗い背景の端末に、Starting session with SessionId の行、Ubuntu の歓迎の行、緑と青のプロンプトに続いて ls の結果 (README.md、青の projects とドキュメント、緑の setup.sh)、echo の結果「こんにちは、nakama」、git status の結果 (赤の M と ??、docs/メモ.md) が並ぶ。"></a>
+  <figcaption><strong>図 B-11: ブラウザのシェル。</strong> 色付きの表示も日本語も、ふつうのターミナルと同じように出ます。</figcaption>
+</figure>
+<ul>
+  <li><strong>コピー</strong>: マウスで選んで <kbd>Ctrl</kbd>+<kbd>C</kbd> (macOS は <kbd>Cmd</kbd>+<kbd>C</kbd>)。選んでいないときの <kbd>Ctrl</kbd>+<kbd>C</kbd> は、ふつうのターミナルと同じく実行中のコマンドを止めます。<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> でもコピーできます。</li>
+  <li><strong>貼り付け</strong>: <kbd>Ctrl</kbd>+<kbd>V</kbd> (macOS は <kbd>Cmd</kbd>+<kbd>V</kbd>)。右クリックのメニューも使えます。vim の矩形選択は <kbd>Ctrl</kbd>+<kbd>V</kbd> の代わりに <kbd>Ctrl</kbd>+<kbd>Q</kbd> を使います。</li>
+  <li><strong>日本語の入力</strong>: ふだんの日本語入力 (IME) で入力できます。</li>
+  <li><strong>URL</strong>: 端末に出た URL はクリックすると新しいタブで開きます。</li>
+  <li><strong>終わり方</strong>: <code>exit</code> を入力するか、タブを閉じるとシェルが終わります。閉じる前と読み直す前には、ブラウザが「このページを離れますか」と確かめます。終わったあとは、上の帯の「新しいシェルを開く」で開き直せます。</li>
+  <li><strong>接続が切れたとき</strong>: 管理画面との接続が切れると (上の帯が「つなぎ直しています」になる)、1 分のあいだ自動でつなぎ直し、続きを表示します。開発環境との接続が切れたときは、<code>nakama aws shell</code> と同じく新しいセッションでつなぎ直します (それまでのシェルの状態は消えます)。</li>
+</ul>
+<p>シェルは管理画面のウィンドウの中で動くので、そのウィンドウを閉じるとシェルも終わります。長い作業は、開発環境の中で <code>tmux</code> などを使って守ってください。</p>
+
 <h2 id="daily">6. 起動・停止と詳細の画面</h2>
 <p>一覧の「停止」と「起動」で、電源を切ったり入れたりします。停止しても中身は消えず、料金の大部分が止まります (<a href="06-operate.html#daily">第 6 章の 1</a>)。使い終わったら停止してください。停止は確認の画面を出してから行います。</p>
 <p>一覧の「詳細」か、環境の名前を押すと、その環境の画面が開きます。</p>
 <figure class="screen">
-  <a href="img/browser-instance.png"><img width="1100" height="1386" src="img/browser-instance.png" alt="dev01 の詳細の画面の上半分。状態 running、種類 vscode、インスタンスタイプ t3.medium、インスタンス ID、code-server のバージョン、CloudFront なし、「パスワードを表示」のボタンの表がある。その下に「開く」の欄として code と kirocrew のボタンと 2 つのチェックボックス、「操作」の欄として電源、インスタンスタイプを変える、ディスクを広げる、更新、プロビジョニング、CloudFront、ポート転送の枠が並んでいる。"></a>
-  <figcaption><strong>図 B-11: 詳細の画面 (上半分)。</strong> 枠ごとに 1 つの操作です。下半分には、バックアップと削除があります (次の節)。</figcaption>
+  <a href="img/browser-instance.png"><img width="1100" height="1393" src="img/browser-instance.png" alt="dev01 の詳細の画面の上半分。状態 running、種類 vscode、インスタンスタイプ t3.medium、インスタンス ID、code-server のバージョン、CloudFront なし、「パスワードを表示」のボタンの表がある。その下に「開く」の欄として code と kirocrew のボタンと 2 つのチェックボックス、「操作」の欄として電源、インスタンスタイプを変える、ディスクを広げる、更新、プロビジョニング、CloudFront、ポート転送の枠が並んでいる。"></a>
+  <figcaption><strong>図 B-12: 詳細の画面 (上半分)。</strong> 枠ごとに 1 つの操作です。下半分には、バックアップと削除があります (次の節)。</figcaption>
 </figure>
 <div class="table-wrap">
 <table>
@@ -209,7 +225,7 @@
 <p>詳細の画面の下半分で、その環境のバックアップを取ります。</p>
 <figure class="screen">
   <a href="img/browser-instance-backups.png"><img width="1100" height="772" src="img/browser-instance-backups.png" alt="dev01 の詳細の画面の下半分。「バックアップ」の欄にラベル、メモ、残す数の入力欄と「バックアップを取る」のボタン、その下に before-update と preupdate で始まる 2 つのバックアップの表 (作成日時、completed の状態、20 GiB、メモ、復元と削除のボタン) がある。いちばん下に赤い枠の「インスタンスを削除」の欄がある。"></a>
-  <figcaption><strong>図 B-12: 詳細の画面 (下半分)。</strong> 更新の前に自動で取られたバックアップ (<code>preupdate-</code> で始まるもの) も並びます。</figcaption>
+  <figcaption><strong>図 B-13: 詳細の画面 (下半分)。</strong> 更新の前に自動で取られたバックアップ (<code>preupdate-</code> で始まるもの) も並びます。</figcaption>
 </figure>
 <ul>
   <li><strong>バックアップを取る</strong>: 「ラベル」(省略すると日時) と「メモ」を入れて「バックアップを取る」を押します。「新しいバックアップだけ残す数」に数を入れると、それより古いものを消します。コマンドは <code>nakama aws backup create dev01 --label before-update</code> です。</li>
@@ -220,7 +236,7 @@
 <p>上のメニューの「バックアップ」には、すべての環境のバックアップが並びます。削除した環境の分も残っているので、ここから作り直せます。</p>
 <figure class="screen">
   <a href="img/browser-backups.png"><img width="1100" height="586" src="img/browser-backups.png" alt="「バックアップ」の画面。すべてのインスタンスのバックアップの表に、dev01 の 2 つと、削除した old01 の final が並ぶ。各行に名前、ラベル、作成日時、completed の状態、容量、メモ、「インスタンスを削除したあとのとき」の折りたたみ、復元と削除のボタンがある。"></a>
-  <figcaption><strong>図 B-13: すべてのバックアップ。</strong> 削除した環境 (この例では <code>old01</code>) を作り直すときは、「インスタンスを削除したあとのとき」を開いて、インスタンスタイプや CloudFront などを選んでから「復元」を押します。</figcaption>
+  <figcaption><strong>図 B-14: すべてのバックアップ。</strong> 削除した環境 (この例では <code>old01</code>) を作り直すときは、「インスタンスを削除したあとのとき」を開いて、インスタンスタイプや CloudFront などを選んでから「復元」を押します。</figcaption>
 </figure>
 <p>バックアップと復元のしくみは<a href="06-operate.html#backup">第 6 章の 2</a> にあります。</p>
 
@@ -228,7 +244,7 @@
 <p>詳細の画面のいちばん下の「インスタンスを削除」で消します。元に戻せない操作なので、確認の画面で環境の名前を入力してから「実行」を押します。</p>
 <figure class="screen">
   <a href="img/browser-confirm-delete.png"><img width="1100" height="491" src="img/browser-confirm-delete.png" alt="削除の確認の画面。「nakama aws delete dev02 --yes -o json」のコマンドの下に、赤い枠で「この操作は元に戻せません。」、その下に「確認のため dev02 と入力してください:」の入力欄と「実行」のボタン、「やめる」のリンクがある。"></a>
-  <figcaption><strong>図 B-14: 削除の確認。</strong> 入力した名前が違うと、実行しません。</figcaption>
+  <figcaption><strong>図 B-15: 削除の確認。</strong> 入力した名前が違うと、実行しません。</figcaption>
 </figure>
 <p>削除してもバックアップは残り、あとから復元できます (<a href="#backup">7. バックアップと復元</a>)。「すでに無い部分や途中の失敗を無視して続ける」は、前の削除が途中で失敗したときに使います。同じことをするコマンドは <code>nakama aws delete dev02</code> です (<a href="06-operate.html#delete">第 6 章の 5</a>)。</p>
 
@@ -236,7 +252,7 @@
 <p>CloudFront の入口を足した環境を「CloudFront 経由」で開くときだけ、接続元の IP アドレスを許可リストに入れます。SSM 経由 (既定) で開くなら要りません。</p>
 <figure class="screen">
   <a href="img/browser-acl.png"><img width="1100" height="705" src="img/browser-acl.png" alt="「許可リスト (CloudFront)」の画面。上に IPv4 アドレスか CIDR の入力欄と「追加」のボタン、その下に 203.0.113.10/32 と 198.51.100.0/24 の 2 行の表 (追加日時と削除のボタン)、下に「古いものを削除」と「すべて削除」の枠がある。"></a>
-  <figcaption><strong>図 B-15: 許可リスト。</strong> 入力欄を空のまま「追加」を押すと、今使っている回線のグローバル IP を入れます。</figcaption>
+  <figcaption><strong>図 B-16: 許可リスト。</strong> 入力欄を空のまま「追加」を押すと、今使っている回線のグローバル IP を入れます。</figcaption>
 </figure>
 <p>「古いものを削除」は、長く追加し直していないアドレスをまとめて消します。「すべて削除」は、「この端末のアドレスは残す」を選べば自分の分だけ残します。どちらも確認のための入力を求めます。同じことをするコマンドは <code>nakama aws acl add</code>、<code>nakama aws acl prune --older-than 30d</code>、<code>nakama aws acl delete all --keep-mine</code> です (<a href="03-init.html#acl">第 3 章の 2</a>)。</p>
 
@@ -244,7 +260,7 @@
 <p>上のメニューの「アカウント」で、ログインしたアカウントを切り替えます。操作には ★ の付いたアカウントを使います。</p>
 <figure class="screen">
   <a href="img/browser-profiles.png"><img width="1100" height="701" src="img/browser-profiles.png" alt="「AWS のアカウント」の画面。保存したアカウントの表に、★ の付いた 111122223333 (名前 work、valid) と、444455556666 (名前 sandbox、expired、「使う」のボタンあり) が並ぶ。下に「別のアカウントにログイン」「今のログインを保存」「既定の資格情報を使う」の 3 つの枠がある。"></a>
-  <figcaption><strong>図 B-16: 保存したアカウント。</strong> 状態が <code>expired</code> のアカウントは、ログインし直してから使います。</figcaption>
+  <figcaption><strong>図 B-17: 保存したアカウント。</strong> 状態が <code>expired</code> のアカウントは、ログインし直してから使います。</figcaption>
 </figure>
 <ul>
   <li><strong>使う</strong>: そのアカウントに切り替えます (<code>nakama aws profile load sandbox</code>)。</li>
@@ -258,7 +274,7 @@
 <p>管理画面で始めた操作は、管理画面とは別のプロセスで、同じ nakama のコマンドとして動きます。そのため、管理画面のウィンドウを閉じても途中で止まらず、次に開いたときに続きを見られます。上のメニューの「操作の履歴」に、7 日分が残ります。</p>
 <figure class="screen">
   <a href="img/browser-ops.png"><img width="1100" height="646" src="img/browser-ops.png" alt="「操作の履歴」の画面。開始、操作、状態、終了の列の表に、stop dev02、update dev01、backup create dev01、acl add、create dev02、create box01、create dev01、init の 8 件が新しい順に並び、どれも succeeded。"></a>
-  <figcaption><strong>図 B-17: 操作の履歴。</strong> 操作の名前を押すと、図 B-6 の画面で、実行したコマンド、ログ、結果を見られます。</figcaption>
+  <figcaption><strong>図 B-18: 操作の履歴。</strong> 操作の名前を押すと、図 B-6 の画面で、実行したコマンド、ログ、結果を見られます。</figcaption>
 </figure>
 <p>状態は、<code>running</code> (実行中)、<code>succeeded</code> (成功)、<code>failed</code> (失敗)、<code>cancelled</code> (中止)、<code>interrupted</code> (パソコンの再起動などで途中で切れた) のどれかです。失敗したときは、操作の画面のログに理由が出ます。ターミナルで実行したコマンドはこの履歴に載らず、管理画面の操作と同時に実行することも防げません。</p>
 
@@ -266,12 +282,12 @@
 <p>上のメニューの「システム」には、土台の準備 (<a href="#init">3. 土台を作る</a>)、診断、バージョンの確認と、この端末で動いているポート転送があります。</p>
 <figure class="screen">
   <a href="img/browser-system.png"><img width="1100" height="833" src="img/browser-system.png" alt="「システム」の画面。「AWS アカウントの準備 (init)」の枠に NAT の選択と「init を実行」のボタン、「診断 (doctor)」の枠に「診断する」のボタン、「バージョン」の枠に v0.30.8 と「新しいバージョンを確かめる」のボタンがある。下の「この端末のポート転送」の表には、dev01 の code-server の転送 (active) と Kiro Crew の転送 (idle) が、アドレスと再起動・停止のボタンとともに並んでいる。"></a>
-  <figcaption><strong>図 B-18: システムの画面。</strong> ポート転送の <code>idle</code> は、しばらく使っていないので休んでいる状態です。次に開くと自動でつながります。</figcaption>
+  <figcaption><strong>図 B-19: システムの画面。</strong> ポート転送の <code>idle</code> は、しばらく使っていないので休んでいる状態です。次に開くと自動でつながります。</figcaption>
 </figure>
 <p>うまく動かないときは、まず「診断する」を押します。プロキシ、証明書、ログイン、権限、許可リスト、ポート転送、バージョンを確かめ、何も変えません。</p>
 <figure class="screen">
   <a href="img/browser-doctor.png"><img width="1100" height="1145" src="img/browser-doctor.png" alt="「診断 (doctor)」の結果の画面。ok 13、warn 0、fail 0、skip 1 の集計の下に、proxy、tls、credentials、waf-allowlist (skip)、egress、capability (init、create、code、kirocrew、backup、restore、delete)、tunnels、version の項目が、状態の印と内容とともに並んでいる。"></a>
-  <figcaption><strong>図 B-19: 診断の結果。</strong> <code>warn</code> と <code>fail</code> の項目には、内容の下に対処が出ます。読み方は<a href="07-troubleshoot.html#read">第 7 章の 2</a> にあります。</figcaption>
+  <figcaption><strong>図 B-20: 診断の結果。</strong> <code>warn</code> と <code>fail</code> の項目には、内容の下に対処が出ます。読み方は<a href="07-troubleshoot.html#read">第 7 章の 2</a> にあります。</figcaption>
 </figure>
 <p>同じことをするコマンドは <code>nakama aws doctor</code>、<code>nakama version --check</code>、<code>nakama aws tunnel status</code> です。</p>
 
@@ -282,7 +298,7 @@
   <li><strong>管理画面のログイン</strong>: 8 時間操作しないか、ログインから 12 時間たつと、管理画面からログアウトします。読み直したときに「ログインしていません」と出たら、<code>nakama</code> をもう一度実行します。右上の「ログアウト」で自分から終えることもできます。これは AWS のログイン (<a href="#login">2</a>) とは別のものです。</li>
   <li><strong>ほかのユーザー</strong>: Linux では、同じパソコンのほかのユーザーからの接続を断ります。ただし、自分のユーザーで動くプログラムは、ターミナルで nakama を実行するのと同じことができます。これはコマンドで使うときと同じで、管理画面では防げません。</li>
   <li><strong>コマンドとの関係</strong>: 管理画面の操作は、同じ nakama のコマンドを実行します。結果はコマンドで実行したときと同じで、管理画面とターミナルを混ぜて使ってもかまいません。ただし、同じ環境に対してターミナルと管理画面から同時に操作しないでください。</li>
-  <li><strong>管理画面に無いもの</strong>: ターミナルに入る (<code>nakama aws shell</code>)、手元の VS Code からつなぐ設定 (<code>nakama aws ssh setup</code>)、任意のポートの転送 (<code>nakama aws tunnel</code> の <code>-L</code>)、aws コマンドを会社のプロキシの下で使うシェル (<code>nakama aws cli shell</code>) は、ターミナルで行います (<a href="05-use.html">第 5 章</a>、<a href="02-proxy-cert.html#cli-shell">第 2 章の 5</a>)。code-server の中のターミナルも使えます。</li>
+  <li><strong>管理画面に無いもの</strong>: 環境側で 1 つのコマンドだけを実行する (<code>nakama aws shell dev01 &lt;コマンド&gt;</code>)、手元の VS Code からつなぐ設定 (<code>nakama aws ssh setup</code>)、任意のポートの転送 (<code>nakama aws tunnel</code> の <code>-L</code>)、aws コマンドを会社のプロキシの下で使うシェル (<code>nakama aws cli shell</code>) は、ターミナルで行います (<a href="05-use.html">第 5 章</a>、<a href="02-proxy-cert.html#cli-shell">第 2 章の 5</a>)。code-server の中のターミナルも使えます。</li>
 </ul>
 <p>管理画面が開かない、使えなくなったときの対処は<a href="07-troubleshoot.html#panel">第 7 章</a>にあります。</p>
 
@@ -295,6 +311,7 @@
   <tbody>
     <tr><td>インスタンス</td><td>一覧 / 起動 / 停止</td><td><code>nakama aws list</code> / <code>nakama aws start dev01</code> / <code>nakama aws stop dev01</code></td></tr>
     <tr><td>インスタンス</td><td><code>code</code> / <code>kirocrew</code></td><td><code>nakama aws code dev01</code> / <code>nakama aws kirocrew dev01</code></td></tr>
+    <tr><td>インスタンス / 詳細</td><td><code>shell</code></td><td><code>nakama aws shell dev01</code></td></tr>
     <tr><td>作成</td><td>作成</td><td><code>nakama aws create dev01 --instance-type t3.medium</code></td></tr>
     <tr><td>詳細</td><td>変更 / 更新 / プロビジョニング</td><td><code>nakama aws edit</code> / <code>nakama aws update</code> / <code>nakama aws provision</code></td></tr>
     <tr><td>詳細</td><td>CloudFront の追加 / 削除</td><td><code>nakama aws cloudfront add</code> / <code>nakama aws cloudfront delete</code></td></tr>

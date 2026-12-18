@@ -4,9 +4,9 @@
 
 ## ブラウザで使う
 
-引数なしで `nakama` を実行すると (Windows では `nakama.exe` をダブルクリックすると)、ブラウザで管理画面 (`http://control.nakama.localhost:18888/`) が開きます。AWS へのログインから、開発環境の作成・起動・停止、code-server と Kiro Crew を開く、バックアップ・復元・削除まで、ボタンで操作できます。
+引数なしで `nakama` を実行すると (Windows では `nakama.exe` をダブルクリックすると)、ブラウザで管理画面 (`http://control.nakama.localhost:18888/`) が開きます。AWS へのログインから、開発環境の作成・起動・停止、code-server と Kiro Crew を開く、開発環境のシェルを別のタブで使う、バックアップ・復元・削除まで、ボタンで操作できます。
 
-![nakama の管理画面のインスタンスの一覧。dev01 (running) には code・kirocrew・停止・詳細のボタン、dev02 と box01 (stopped) には起動と詳細のボタンがあり、下に最近の操作が並ぶ](docs/tutorial/img/browser-home.png)
+![nakama の管理画面のインスタンスの一覧。dev01 (running) には code・kirocrew・shell・停止・詳細のボタン、dev02 と box01 (stopped) には起動と詳細のボタンがあり、下に最近の操作が並ぶ](docs/tutorial/img/browser-home.png)
 
 使い方は、画面の画像つきの[ブラウザ編](docs/tutorial/browser.html)にあります (画像のアカウントと環境は実在しない例です)。
 
