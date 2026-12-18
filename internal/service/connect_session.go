@@ -120,7 +120,10 @@ func defaultConnectHooks() *connectHooks {
 
 // sessionRunRequest is one execution of the session-runner child.
 type sessionRunRequest struct {
-	payload []byte
+	// sessionID is the Session Manager session the payload is for (not
+	// a secret; the browser shell terminates it when it closes).
+	sessionID string
+	payload   []byte
 	// disconnectCode > 0 requests permanent-disconnect detection with
 	// that exit code; 0 leaves the plugin's upstream behavior untouched.
 	disconnectCode int
@@ -375,14 +378,15 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 // The payload's Mode adapts the plugin to connect (ADR 0021): command
 // mode installs commandSession, which reports the remote exit status on
 // status (nil when the supervisor did not ask for it); terminal mode
-// feeds a non-terminal stdin through a never-ending pipe.
+// feeds a non-terminal stdin through a never-ending pipe; browser mode
+// installs browserSession for the control panel's shell (ADR 0032).
 func RunSessionRunner(ctx context.Context, clients *awsx.Clients, payloadJSON []byte, status io.Writer) error {
 	var p sessionRunnerPayload
 	if err := json.Unmarshal(payloadJSON, &p); err != nil {
 		return fmt.Errorf("decode session payload: %w", err)
 	}
 	switch p.Mode {
-	case sessionModeRaw, sessionModeTerminal:
+	case sessionModeRaw, sessionModeTerminal, sessionModeBrowser:
 	case sessionModeCommand:
 		if p.Marker == "" {
 			return errors.New("command mode needs an output marker")
@@ -443,6 +447,8 @@ func RunSessionRunner(ctx context.Context, clients *awsx.Clients, payloadJSON []
 		if err := pipeNonTerminalStdin(); err != nil {
 			return err
 		}
+	case sessionModeBrowser:
+		installBrowserSession(os.Stdin, os.Stdout)
 	}
 	return sess.Execute(logger)
 }
