@@ -261,6 +261,23 @@ var shots = []shot{
 			return s.open(ctx, "/ops")
 		},
 	},
+	{
+		// The browser shell (Issue #167), last: its page asks before
+		// it is left.
+		name:   "browser-shell",
+		expect: "shell dev01",
+		do: func(ctx context.Context, s *scene) error {
+			return steps(
+				func() error { return s.open(ctx, "/") },
+				func() error { return s.tab.click(ctx, `form[action="/open/shell/dev01"] button`) },
+				func() error { return s.tab.waitPath(ctx, "/shell/") },
+				func() error {
+					return s.tab.waitUntil(ctx, "the shell's output", `document.querySelector("#shell-status").dataset.state === "connected" && `+
+						`(document.querySelector(".xterm-rows") || {innerText: ""}).innerText.includes("docs/メモ.md")`)
+				},
+			)
+		},
+	},
 }
 
 // runShot brings the browser to the screen of sh and takes it.

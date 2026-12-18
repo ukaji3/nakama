@@ -10,6 +10,7 @@ import (
 	"image/color"
 	"image/png"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -21,6 +22,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/gorilla/websocket"
 )
 
 func TestShotsAreWellFormed(t *testing.T) {
@@ -246,12 +249,57 @@ func TestScreensOverHTTP(t *testing.T) {
 	expectShot("browser-system", c.page("/system"), "http://code-server.dev01.nakama.localhost:18888/")
 	expectShot("browser-doctor", c.page("/doctor"), "ok 13")
 	expectShot("browser-ops", c.page("/ops"), "update dev01")
+	r = c.post("/open/shell/dev01", url.Values{})
+	if r.status != http.StatusSeeOther || !strings.HasPrefix(r.location, "/shell/") {
+		t.Fatalf("open shell: status %d to %q", r.status, r.location)
+	}
+	expectShot("browser-shell", c.page(r.location), `data-ws="`+r.location+`/ws"`, "接続しています")
+	if out := c.shellOutput(r.location+"/ws", "docs/メモ.md"); !strings.Contains(out, "こんにちは、nakama") {
+		t.Errorf("the demo shell's transcript = %q", out)
+	}
 
 	for _, sh := range shots {
 		if !checked[sh.name] {
 			t.Errorf("shot %s is not checked by this test: add it", sh.name)
 		}
 	}
+}
+
+// shellOutput connects to a shell page's WebSocket as the page does and
+// returns its output once it contains until.
+func (c *panelClient) shellOutput(path, until string) string {
+	c.t.Helper()
+	addr := strings.TrimPrefix(c.srv.URL, "http://")
+	d := websocket.Dialer{
+		NetDialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, network, addr)
+		},
+		HandshakeTimeout: 5 * time.Second,
+	}
+	h := http.Header{}
+	h.Set("Origin", "http://control.nakama.localhost:18888")
+	h.Set("Sec-Fetch-Site", "same-origin")
+	h.Set("Cookie", c.cookie.Name+"="+c.cookie.Value)
+	conn, resp, err := d.Dial("ws://control.nakama.localhost:18888"+path+"?offset=0&cols=100&rows=30", h)
+	if resp != nil && resp.Body != nil {
+		_ = resp.Body.Close()
+	}
+	if err != nil {
+		c.t.Fatalf("shell connection: %v", err)
+	}
+	defer func() { _ = conn.Close() }()
+	_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+	var got strings.Builder
+	for !strings.Contains(got.String(), until) {
+		mt, data, err := conn.ReadMessage()
+		if err != nil {
+			c.t.Fatalf("shell output %q: %v", got.String(), err)
+		}
+		if mt == websocket.BinaryMessage {
+			got.Write(data)
+		}
+	}
+	return got.String()
 }
 
 // openingPage posts the code button's form and returns what the page
@@ -318,7 +366,7 @@ func TestDemoDataUsesPlaceholders(t *testing.T) {
 	add(d.SuggestTunnel(ctx, "dev01"))
 	add(d.Operations(ctx))
 	parts = append(parts, d.Doctor(ctx), d.CheckVersion(ctx), demoLog([]string{"aws", "create", "dev01", "--instance-type=t3.medium"}, demoTime),
-		demoSignInURL, demoNoCredential)
+		demoSignInURL, demoNoCredential, demoShellTranscript)
 	blob, err := json.Marshal(parts)
 	if err != nil {
 		t.Fatal(err)
@@ -333,6 +381,12 @@ func TestDemoDataUsesPlaceholders(t *testing.T) {
 	for _, s := range regexp.MustCompile(`\b[0-9]{1,3}(\.[0-9]{1,3}){3}\b`).FindAllString(text, -1) {
 		if a, err := netip.ParseAddr(s); err != nil || !documentationAddress(a) {
 			t.Errorf("address %s is not from a documentation range", s)
+		}
+	}
+	// EC2's host names (ip-10-0-1-23) carry the private address.
+	for _, m := range regexp.MustCompile(`\bip-([0-9]{1,3}(?:-[0-9]{1,3}){3})\b`).FindAllStringSubmatch(text, -1) {
+		if a, err := netip.ParseAddr(strings.ReplaceAll(m[1], "-", ".")); err != nil || !documentationAddress(a) {
+			t.Errorf("host name %s is not from a documentation range", m[0])
 		}
 	}
 	allowedIDs := map[string]bool{
