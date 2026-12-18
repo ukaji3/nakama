@@ -565,3 +565,53 @@ func TestShellTermBackPressure(t *testing.T) {
 		t.Fatal("the output did not continue once the page caught up")
 	}
 }
+
+// Review of #168 (Amazon Q): a shell whose Backend.OpenShell is still
+// running when the panel stops must be closed, and Close must wait for
+// it like for the others.
+func TestCloseWaitsForAStartingShell(t *testing.T) {
+	s := newShellServer(t)
+	s.fake.shellGate = make(chan struct{})
+	id, csrf := s.signIn(t)
+	shellID := openShell(t, s.testPanel, id, csrf, "dev01")
+	c, _, err := s.dial(shellID, dialOpts{cookie: id})
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer func() { _ = c.Close() }()
+	<-s.fake.shellGate // OpenShell has begun
+	closed := make(chan struct{})
+	go func() {
+		s.Close()
+		close(closed)
+	}()
+	select {
+	case <-closed:
+		t.Fatal("Close returned while a shell was still starting")
+	case <-time.After(100 * time.Millisecond):
+	}
+	s.fake.shellGate <- struct{}{} // OpenShell returns
+	select {
+	case <-closed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Close did not return after the shell started")
+	}
+	if sh := s.fake.lastShell(); sh == nil {
+		t.Fatal("the shell did not start")
+	} else if _, _, done := sh.state(); !done {
+		t.Error("the shell that started during Close still runs")
+	}
+	// No shell starts after Close.
+	shellID = openShell(t, s.testPanel, id, csrf, "dev01")
+	s.fake.mu.Lock()
+	s.fake.shellGate = nil
+	s.fake.mu.Unlock()
+	c2, _, err := s.dial(shellID, dialOpts{cookie: id})
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer func() { _ = c2.Close() }()
+	if m := readControl(t, c2); m.Type != "error" {
+		t.Errorf("a shell opened after Close: %+v, want an error", m)
+	}
+}

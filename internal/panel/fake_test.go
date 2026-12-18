@@ -30,6 +30,9 @@ type fakeBackend struct {
 	startErr   error
 	shellErr   error
 	shells     []*fakeShell
+	// shellGate, when set, holds OpenShell: it sends on the channel when
+	// it begins and returns after the test sends back.
+	shellGate chan struct{}
 
 	// login is called by Login (nil: succeed at once after the URL).
 	login func(ctx context.Context, req LoginRequest, onAuthURL func(string)) (*LoginResult, error)
@@ -173,6 +176,13 @@ func (f *fakeBackend) OpenKiroCrew(_ context.Context, name string, _ OpenOptions
 
 // OpenShell starts a fakeShell, or fails with shellErr.
 func (f *fakeBackend) OpenShell(_ context.Context, name string, out io.Writer, cols, rows int) (Shell, error) {
+	f.mu.Lock()
+	gate := f.shellGate
+	f.mu.Unlock()
+	if gate != nil {
+		gate <- struct{}{} // OpenShell has begun
+		<-gate             // the test lets it finish
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.opened = append(f.opened, fmt.Sprintf("shell %s %dx%d", name, cols, rows))
