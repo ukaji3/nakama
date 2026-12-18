@@ -145,6 +145,11 @@ func (t *shellTerm) Write(p []byte) (int, error) {
 type shells struct {
 	mu   sync.Mutex
 	byID map[string]*shellTerm
+	// closed is set by Close: no shell starts afterwards.
+	closed bool
+	// starting counts the shells being started (Backend.OpenShell runs
+	// outside the locks), so Close can wait for them too.
+	starting sync.WaitGroup
 }
 
 func newShellID() (string, error) {
@@ -220,22 +225,35 @@ func (s *Server) closeShellsOf(owner string) {
 // the process exits. The panel calls it when it stops.
 func (s *Server) Close() {
 	s.shells.mu.Lock()
+	s.shells.closed = true
 	all := make([]*shellTerm, 0, len(s.shells.byID))
 	for _, t := range s.shells.byID {
 		all = append(all, t)
 	}
 	s.shells.mu.Unlock()
-	var running []Shell
 	for _, t := range all {
-		t.mu.Lock()
-		if t.shell != nil {
-			running = append(running, t.shell)
-		}
-		t.mu.Unlock()
 		t.finish("")
 	}
 	deadline := time.After(shellCloseWait)
-	for _, sh := range running {
+	// A shell still starting is closed by startShell once it exists
+	// (it finds its term ended); wait for that before collecting.
+	started := make(chan struct{})
+	go func() {
+		s.shells.starting.Wait()
+		close(started)
+	}()
+	select {
+	case <-started:
+	case <-deadline:
+		return
+	}
+	for _, t := range all {
+		t.mu.Lock()
+		sh := t.shell
+		t.mu.Unlock()
+		if sh == nil {
+			continue
+		}
 		select {
 		case <-sh.Done():
 		case <-deadline:
@@ -390,6 +408,14 @@ func (t *shellTerm) attach(conn *websocket.Conn, offset int64) int {
 
 // startShell starts the shell on its page's first connection.
 func (s *Server) startShell(t *shellTerm, cols, rows int) error {
+	s.shells.mu.Lock()
+	if s.shells.closed {
+		s.shells.mu.Unlock()
+		return errors.New("the control panel is stopping")
+	}
+	s.shells.starting.Add(1)
+	s.shells.mu.Unlock()
+	defer s.shells.starting.Done()
 	t.mu.Lock()
 	if t.state != shellNew {
 		t.mu.Unlock()
