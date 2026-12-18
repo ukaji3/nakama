@@ -300,10 +300,12 @@ func (s *Server) openShellPage(w http.ResponseWriter, r *http.Request, sess *ses
 // shellContentSecurityPolicy is the shell page's policy: xterm.js adds
 // <style> elements at run time (6.0.0 does in four places), so styles
 // may be inline here; scripts stay 'self' only. connect-src names the
-// WebSocket origin, as 'self' did not cover ws: in older browsers.
+// WebSocket origin, as 'self' did not cover ws: in older browsers; the
+// wss: form matches shell.js, which uses it for a page served over
+// HTTPS (the panel itself is plain HTTP on loopback).
 func (s *Server) shellContentSecurityPolicy() string {
 	return "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; " +
-		"connect-src 'self' ws://" + s.host + "; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+		"connect-src 'self' ws://" + s.host + " wss://" + s.host + "; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 }
 
 var shellPage = template.Must(template.ParseFS(templateFS, "templates/shell.html"))

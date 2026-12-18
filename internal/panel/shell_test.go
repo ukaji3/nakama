@@ -71,7 +71,7 @@ func TestOpenShellRecordsAShellAndServesItsPage(t *testing.T) {
 	}
 	csp := h.Get("Content-Security-Policy")
 	for _, want := range []string{"script-src 'self';", "style-src 'self' 'unsafe-inline';",
-		"connect-src 'self' ws://control.nakama.localhost:18888;", "frame-ancestors 'none'", "form-action 'self'"} {
+		"connect-src 'self' ws://control.nakama.localhost:18888 wss://control.nakama.localhost:18888;", "frame-ancestors 'none'", "form-action 'self'"} {
 		if !strings.Contains(csp, want) {
 			t.Errorf("shell page CSP %q lacks %q", csp, want)
 		}
