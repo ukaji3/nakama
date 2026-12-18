@@ -174,6 +174,15 @@ func (s *store) lookup(id string) (*session, bool) {
 	return sess, true
 }
 
+// alive reports whether the session id exists and has not expired,
+// without marking it used (the browser shell's periodic check).
+func (s *store) alive(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sess, ok := s.sessions[id]
+	return ok && !expired(sess, s.now())
+}
+
 // end removes a session (sign-out, or a new sign-in in the same browser).
 func (s *store) end(id string) {
 	s.mu.Lock()

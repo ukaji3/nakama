@@ -3,6 +3,8 @@ package panel
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"sync"
 
 	"github.com/ukaji3/nakama/internal/service"
@@ -26,6 +28,8 @@ type fakeBackend struct {
 	nav        *Navigation
 	openErr    error
 	startErr   error
+	shellErr   error
+	shells     []*fakeShell
 
 	// login is called by Login (nil: succeed at once after the URL).
 	login func(ctx context.Context, req LoginRequest, onAuthURL func(string)) (*LoginResult, error)
@@ -165,6 +169,90 @@ func (f *fakeBackend) OpenKiroCrew(_ context.Context, name string, _ OpenOptions
 	f.mu.Unlock()
 	progress(StageSignIn)
 	return &Navigation{Method: "GET", Action: "http://kirocrew." + name + ".nakama.localhost:18888/", Fields: []Field{{"token", "tok-123"}}}, nil
+}
+
+// OpenShell starts a fakeShell, or fails with shellErr.
+func (f *fakeBackend) OpenShell(_ context.Context, name string, out io.Writer, cols, rows int) (Shell, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.opened = append(f.opened, fmt.Sprintf("shell %s %dx%d", name, cols, rows))
+	if f.shellErr != nil {
+		return nil, f.shellErr
+	}
+	sh := &fakeShell{out: out, done: make(chan struct{})}
+	f.shells = append(f.shells, sh)
+	return sh, nil
+}
+
+// lastShell is the shell OpenShell started last.
+func (f *fakeBackend) lastShell() *fakeShell {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.shells) == 0 {
+		return nil
+	}
+	return f.shells[len(f.shells)-1]
+}
+
+// fakeShell records what the page sent and writes what a test says the
+// instance printed.
+type fakeShell struct {
+	out io.Writer
+
+	mu      sync.Mutex
+	input   []byte
+	sizes   []string
+	closed  bool
+	err     error
+	done    chan struct{}
+	endOnce sync.Once
+}
+
+func (s *fakeShell) Write(p []byte) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.input = append(s.input, p...)
+	return nil
+}
+
+func (s *fakeShell) Resize(cols, rows int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sizes = append(s.sizes, fmt.Sprintf("%dx%d", cols, rows))
+}
+
+// print writes output as the instance would.
+func (s *fakeShell) print(p string) { _, _ = s.out.Write([]byte(p)) }
+
+// exit ends the shell as an exit on the instance (err nil) or a failure.
+func (s *fakeShell) exit(err error) {
+	s.endOnce.Do(func() {
+		s.mu.Lock()
+		s.err = err
+		s.mu.Unlock()
+		close(s.done)
+	})
+}
+
+func (s *fakeShell) Close() {
+	s.mu.Lock()
+	s.closed = true
+	s.mu.Unlock()
+	s.exit(nil)
+}
+
+func (s *fakeShell) Done() <-chan struct{} { return s.done }
+
+func (s *fakeShell) Err() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.err
+}
+
+func (s *fakeShell) state() (input string, sizes []string, closed bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return string(s.input), append([]string(nil), s.sizes...), s.closed
 }
 
 func (f *fakeBackend) StartOperation(_ context.Context, in service.OperationInput) (*service.Operation, error) {

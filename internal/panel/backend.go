@@ -2,6 +2,7 @@ package panel
 
 import (
 	"context"
+	"io"
 
 	"github.com/ukaji3/nakama/internal/service"
 	"github.com/ukaji3/nakama/internal/version"
@@ -9,10 +10,10 @@ import (
 
 // Backend is what the panel does with AWS and the local machine. The
 // CLI implements it (internal/cli/ui_backend.go) with the same code the
-// commands use; tests use a fake. Reads, the AWS sign-in and opening
-// code-server / Kiro Crew run in the panel's process; every
-// state-changing action is an operation: the CLI command run in a
-// detached process (ADR 0031 decision 5).
+// commands use; tests use a fake. Reads, the AWS sign-in, opening
+// code-server / Kiro Crew and the browser shell (ADR 0032) run in the
+// panel's process; every state-changing action is an operation: the CLI
+// command run in a detached process (ADR 0031 decision 5).
 type Backend interface {
 	// Account is who the panel acts as; an error means no usable AWS
 	// credentials (the panel offers the sign-in).
@@ -46,6 +47,11 @@ type Backend interface {
 	// the stage reached.
 	OpenCode(ctx context.Context, name string, o OpenOptions, progress func(OpenStage)) (*Navigation, error)
 	OpenKiroCrew(ctx context.Context, name string, o OpenOptions, progress func(OpenStage)) (*Navigation, error)
+	// OpenShell starts the shell of `nakama aws shell <name>` for a
+	// browser tab (ADR 0032): out gets the terminal's output, cols and
+	// rows are its first size (0: unknown). ctx only bounds the start;
+	// the shell runs until it ends or is closed.
+	OpenShell(ctx context.Context, name string, out io.Writer, cols, rows int) (Shell, error)
 
 	StartOperation(ctx context.Context, in service.OperationInput) (*service.Operation, error)
 	Operations(ctx context.Context) ([]service.Operation, error)

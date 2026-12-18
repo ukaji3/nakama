@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"os/exec"
@@ -319,6 +320,18 @@ func (b *uiBackend) OpenCode(ctx context.Context, name string, o panel.OpenOptio
 	}
 	nav.Notes = notes
 	return nav, nil
+}
+
+// OpenShell implements panel.Backend: the shell of `nakama aws shell`,
+// with its reconnect budget, for a browser tab (ADR 0032).
+func (b *uiBackend) OpenShell(ctx context.Context, name string, out io.Writer, cols, rows int) (panel.Shell, error) {
+	s, _, err := b.svc(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.OpenBrowserShell(ctx, service.BrowserShellInput{
+		Name: name, Output: out, Cols: cols, Rows: rows, MaxRetries: defaultShellRetries,
+	})
 }
 
 // OpenKiroCrew implements panel.Backend.

@@ -32,7 +32,8 @@
 <td>{{if .DistributionDomain}}{{.DistributionDomain}}{{else}}{{.PublicIP}}{{end}}</td>
 <td class="actions">{{if or (eq .Type "vscode") (eq .Type "bare")}}
 {{if eq .State "running"}}{{if eq .Type "vscode"}}<form method="post" action="/open/code/{{.Name}}" target="_blank" class="inline">{{template "csrf" $csrf}}<button type="submit">code</button></form>{{end}}
-<form method="post" action="/open/kirocrew/{{.Name}}" target="_blank" class="inline">{{template "csrf" $csrf}}<button type="submit">kirocrew</button></form>{{end}}
+<form method="post" action="/open/kirocrew/{{.Name}}" target="_blank" class="inline">{{template "csrf" $csrf}}<button type="submit">kirocrew</button></form>
+<form method="post" action="/open/shell/{{.Name}}" target="_blank" class="inline">{{template "csrf" $csrf}}<button type="submit">shell</button></form>{{end}}
 <form method="post" action="/run" class="inline">{{template "csrf" $csrf}}<input type="hidden" name="back" value="/"><input type="hidden" name="name" value="{{.Name}}">
 {{if eq .State "stopped"}}<button type="submit" name="action" value="start" {{if $busy}}disabled{{end}}>{{$t.start}}</button>{{end}}
 {{if eq .State "running"}}<button type="submit" name="action" value="stop" {{if $busy}}disabled{{end}}>{{$t.stop}}</button>{{end}}
