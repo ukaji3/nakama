@@ -1,0 +1,4 @@
+@xterm/xterm 6.0.0 LICENSE-xterm
+@xterm/addon-fit 0.11.0 LICENSE-addon-fit
+@xterm/addon-unicode11 0.9.0 LICENSE-addon-unicode11
+@xterm/addon-web-links 0.12.0 LICENSE-addon-web-links

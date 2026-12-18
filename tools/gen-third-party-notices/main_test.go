@@ -306,3 +306,102 @@ func TestBuildNotices_DualLicenseModule(t *testing.T) {
 		t.Error("unknown license among multiple files must fail")
 	}
 }
+
+func TestCollectEmbeddedAssets(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	dir := filepath.Join(root, "vendor", "term")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	manifest := "# comment\n@x/term 1.0.0 LICENSE-term\n\n@x/addon 0.1.0 LICENSE-addon\n"
+	if err := os.WriteFile(filepath.Join(dir, "MANIFEST"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := collectEmbeddedAssets(filepath.Join(root, "vendor", "*", "MANIFEST"))
+	if err != nil {
+		t.Fatalf("collectEmbeddedAssets: %v", err)
+	}
+	want := []moduleInfo{
+		{Path: "@x/term", Version: "1.0.0", Dir: dir, LicenseFiles: []string{filepath.Join(dir, "LICENSE-term")}},
+		{Path: "@x/addon", Version: "0.1.0", Dir: dir, LicenseFiles: []string{filepath.Join(dir, "LICENSE-addon")}},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %d components, want %d: %+v", len(got), len(want), got)
+	}
+	for i := range want {
+		g, w := got[i], want[i]
+		if g.Path != w.Path || g.Version != w.Version || g.Dir != w.Dir ||
+			len(g.LicenseFiles) != 1 || g.LicenseFiles[0] != w.LicenseFiles[0] {
+			t.Errorf("component %d = %+v, want %+v", i, g, w)
+		}
+	}
+
+	for name, bad := range map[string]string{
+		"two fields":   "@x/term 1.0.0\n",
+		"path escapes": "@x/term 1.0.0 ../LICENSE\n",
+	} {
+		badRoot := t.TempDir()
+		if err := os.WriteFile(filepath.Join(badRoot, "MANIFEST"), []byte(bad), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := collectEmbeddedAssets(filepath.Join(badRoot, "MANIFEST")); err == nil {
+			t.Errorf("%s: want an error for %q", name, bad)
+		}
+	}
+}
+
+// Components that share a directory each reproduce only their own
+// license file, and no NOTICE is looked up for them.
+func TestBuildNotices_EmbeddedAssetLicenseFiles(t *testing.T) {
+	t.Parallel()
+	dir := writeModuleDir(t, map[string]string{
+		"LICENSE-term":  fakeMIT,
+		"LICENSE-other": fakeApache,
+		"NOTICE":        "must not appear\n",
+	})
+	got, err := buildNotices("stdlib\n", []moduleInfo{
+		{Path: "@x/term", Version: "1.0.0", Dir: dir, LicenseFiles: []string{filepath.Join(dir, "LICENSE-term")}},
+	})
+	if err != nil {
+		t.Fatalf("buildNotices: %v", err)
+	}
+	if !strings.Contains(got, "@x/term — MIT License") || !strings.Contains(got, "  - @x/term 1.0.0") {
+		t.Errorf("missing the component's section:\n%s", got)
+	}
+	if strings.Contains(got, "Apache") || strings.Contains(got, "must not appear") {
+		t.Errorf("reproduced another component's license or a NOTICE:\n%s", got)
+	}
+}
+
+// The committed vendor directories must list every license file they
+// ship, so none is left out of THIRD-PARTY-NOTICES.
+func TestEmbeddedAssetManifestsListEveryLicense(t *testing.T) {
+	t.Parallel()
+	glob := filepath.Join("..", "..", embeddedAssetsGlob)
+	assets, err := collectEmbeddedAssets(glob)
+	if err != nil {
+		t.Fatalf("collectEmbeddedAssets: %v", err)
+	}
+	if len(assets) == 0 {
+		t.Fatalf("no embedded assets found under %s", glob)
+	}
+	listed := map[string]bool{}
+	for _, a := range assets {
+		for _, f := range a.LicenseFiles {
+			if _, err := os.Stat(f); err != nil {
+				t.Errorf("%s: %v", a.Path, err)
+			}
+			listed[f] = true
+		}
+	}
+	dirs, _ := filepath.Glob(filepath.Join("..", "..", filepath.Dir(embeddedAssetsGlob)))
+	for _, d := range dirs {
+		files, _ := filepath.Glob(filepath.Join(d, "LICENSE*"))
+		for _, f := range files {
+			if !listed[f] {
+				t.Errorf("%s is not listed in %s", f, filepath.Join(d, "MANIFEST"))
+			}
+		}
+	}
+}
