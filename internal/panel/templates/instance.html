@@ -25,6 +25,9 @@
 <label><input type="checkbox" name="internet" value="1"> {{$t.viaInternet}}</label>
 <label><input type="checkbox" name="noauth" value="1"> {{$t.noAuth}}</label>
 <button type="submit" class="primary">kirocrew</button></form>
+<form method="post" action="/open/shell/{{$d.Name}}" target="_blank" class="box">{{template "csrf" $csrf}}
+<p class="note">{{$t.shellLead}}</p>
+<button type="submit" class="primary">shell</button></form>
 </div>{{end}}
 
 <h2>{{$t.operationsTitle}}</h2>

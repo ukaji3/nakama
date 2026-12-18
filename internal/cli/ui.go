@@ -188,6 +188,9 @@ func runUI(ctx context.Context, stderr io.Writer, browserCmd string, deps uiDeps
 		PeerCheck:  deps.peerCheck,
 		Logf:       logf,
 	})
+	// The browser shells run in this process: end them (and their
+	// Session Manager sessions) when the panel stops.
+	defer app.Close()
 	runCtx, stop := deps.stopSignals(ctx)
 	defer stop()
 	err = deps.runPanel(runCtx, service.PanelRunInput{

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>shell {{.Name}}</title>
+<link rel="stylesheet" href="/assets/vendor/xterm/xterm.css">
+<link rel="stylesheet" href="/assets/shell.css">
+<script type="module" src="/assets/shell.js"></script>
+</head>
+<body class="shell">
+<header class="shell-bar">
+<span class="brand">nakama</span>
+<span class="shell-name">shell {{.Name}}</span>
+<span id="shell-status" class="shell-status" data-state="connecting">{{.T.shellConnecting}}</span>
+<span class="shell-keys">{{.T.shellKeys}}</span>
+<form id="shell-again" method="post" action="/open/shell/{{.Name}}" hidden><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit">{{.T.shellOpenAgain}}</button></form>
+</header>
+<main id="terminal" class="shell-terminal" data-ws="/shell/{{.ID}}/ws"
+ data-t-connecting="{{.T.shellConnecting}}"
+ data-t-connected="{{.T.shellConnected}}"
+ data-t-reconnecting="{{.T.shellReconnecting}}"
+ data-t-lost="{{.T.shellLost}}"
+ data-t-ended="{{.T.shellEnded}}"
+ data-t-failed="{{.T.shellFailed}}"
+ data-t-replaced="{{.T.shellReplaced}}"
+ data-t-gap="{{.T.shellGap}}"></main>
+<noscript><p class="shell-noscript">{{.T.shellNoScript}}</p></noscript>
+</body>
+</html>

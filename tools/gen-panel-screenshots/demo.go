@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"sync"
 	"time"
@@ -404,3 +405,53 @@ func (d *demoBackend) CancelOperation(_ context.Context, id string) error {
 	}
 	return service.ErrUnknownOperation
 }
+
+// demoPrompt is the shell prompt of the demo (Ubuntu's default colors).
+// The host name has the form EC2 gives, with an address from the
+// documentation range 192.0.2.0/24.
+const demoPrompt = "\x1b[01;32mubuntu@ip-192-0-2-10\x1b[00m:\x1b[01;34m~\x1b[00m$ "
+
+// demoShellTranscript is what the demo shell shows at once: commands
+// with colored output and Japanese text, as a session of
+// `nakama aws shell` would.
+var demoShellTranscript = strings.Join([]string{
+	"\r\nStarting session with SessionId: user-0123456789abcdef0\r\n",
+	"Welcome to Ubuntu 24.04.3 LTS (GNU/Linux 6.14.0-1015-aws x86_64)\r\n\r\n",
+	demoPrompt + "ls\r\n",
+	"README.md  \x1b[01;34mprojects\x1b[0m  \x1b[01;32msetup.sh\x1b[0m  \x1b[01;34mドキュメント\x1b[0m\r\n",
+	demoPrompt + "echo \"こんにちは、nakama\"\r\n",
+	"こんにちは、nakama\r\n",
+	demoPrompt + "git -C projects/app status --short\r\n",
+	" \x1b[31mM\x1b[m src/main.go\r\n",
+	"\x1b[31m??\x1b[m docs/メモ.md\r\n",
+	demoPrompt,
+}, "")
+
+// OpenShell starts the demo shell: the transcript, then it echoes what
+// is typed, with a new prompt on Enter.
+func (d *demoBackend) OpenShell(_ context.Context, _ string, out io.Writer, _, _ int) (panel.Shell, error) {
+	sh := &demoShell{out: out, done: make(chan struct{})}
+	_, _ = io.WriteString(out, demoShellTranscript)
+	return sh, nil
+}
+
+// demoShell is the panel.Shell of the demo.
+type demoShell struct {
+	out       io.Writer
+	done      chan struct{}
+	closeOnce sync.Once
+}
+
+func (s *demoShell) Write(p []byte) error {
+	echo := strings.ReplaceAll(string(p), "\r", "\r\n"+demoPrompt)
+	_, err := io.WriteString(s.out, echo)
+	return err
+}
+
+func (s *demoShell) Resize(int, int) {}
+
+func (s *demoShell) Close() { s.closeOnce.Do(func() { close(s.done) }) }
+
+func (s *demoShell) Done() <-chan struct{} { return s.done }
+
+func (s *demoShell) Err() error { return nil }

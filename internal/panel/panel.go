@@ -14,7 +14,6 @@ import (
 	"fmt"
 	"html/template"
 	"io/fs"
-	"mime"
 	"net/http"
 	"net/url"
 	"path"
@@ -80,6 +79,9 @@ type Server struct {
 
 	loginMu sync.Mutex
 	login   *loginAttempt
+
+	// shells are the browser shells (shell.go).
+	shells shells
 }
 
 // pageNames are the templates in templates/ besides the layout.
@@ -142,6 +144,7 @@ func New(cfg Config) *Server {
 		cop:        http.NewCrossOriginProtection(),
 		pages:      map[string]*template.Template{},
 		assets:     loadAssets(),
+		shells:     shells{byID: map[string]*shellTerm{}},
 	}
 	if s.now == nil {
 		s.now = time.Now
@@ -162,7 +165,7 @@ func New(cfg Config) *Server {
 	mux.HandleFunc("POST /logout", s.handleSignOut)
 	mux.HandleFunc("GET /signed-out", s.handleSignedOut)
 	mux.HandleFunc("GET /api/session", s.handleAPISession)
-	mux.HandleFunc("GET /assets/{file}", s.handleAsset)
+	mux.HandleFunc("GET /assets/{file...}", s.handleAsset)
 
 	mux.HandleFunc("POST /login", s.handleLogin)
 	mux.HandleFunc("GET /login/done", s.handleLoginDone)
@@ -182,6 +185,8 @@ func New(cfg Config) *Server {
 	mux.HandleFunc("POST /ops/{id}/cancel", s.handleOpCancel)
 	mux.HandleFunc("POST /run", s.handleRun)
 	mux.HandleFunc("POST /open/{kind}/{name}", s.handleOpen)
+	mux.HandleFunc("GET /shell/{id}", s.handleShellPage)
+	mux.HandleFunc("GET /shell/{id}/ws", s.handleShellSocket)
 	mux.HandleFunc("/", s.handleNotFound)
 	s.mux = mux
 	return s
@@ -209,27 +214,39 @@ type asset struct {
 	body        []byte
 }
 
-// loadAssets reads the embedded assets once; only these names are
-// served, so a request can never name another file or a directory.
+// assetTypes are the content types of the assets, fixed here rather
+// than read from the system's MIME table: browsers run a module script
+// (shell.js, the vendored xterm.js) only with a JavaScript type, and
+// nosniff makes them trust it.
+var assetTypes = map[string]string{
+	".css": "text/css; charset=utf-8",
+	".js":  "text/javascript; charset=utf-8",
+	".mjs": "text/javascript; charset=utf-8",
+}
+
+// loadAssets reads the embedded assets once, by their path under
+// assets/ (vendor/xterm/xterm.mjs, say); only these names are served,
+// so a request can never name another file or a directory. Files other
+// than stylesheets and scripts (the vendored licenses) are not served.
 func loadAssets() map[string]asset {
 	out := map[string]asset{}
-	entries, err := fs.ReadDir(assetFS, "assets")
+	err := fs.WalkDir(assetFS, "assets", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		ctype, ok := assetTypes[path.Ext(p)]
+		if !ok {
+			return nil
+		}
+		b, err := fs.ReadFile(assetFS, p)
+		if err != nil {
+			return err
+		}
+		out[strings.TrimPrefix(p, "assets/")] = asset{contentType: ctype, body: b}
+		return nil
+	})
 	if err != nil {
 		panic(err) // the embedded tree is fixed at build time
-	}
-	for _, e := range entries {
-		if e.IsDir() {
-			continue
-		}
-		b, err := fs.ReadFile(assetFS, path.Join("assets", e.Name()))
-		if err != nil {
-			panic(err)
-		}
-		ctype := mime.TypeByExtension(path.Ext(e.Name()))
-		if ctype == "" {
-			ctype = "application/octet-stream"
-		}
-		out[e.Name()] = asset{contentType: ctype, body: b}
 	}
 	return out
 }
@@ -264,6 +281,7 @@ func (s *Server) handleSignIn(w http.ResponseWriter, r *http.Request) {
 	for _, c := range r.Cookies() {
 		if c.Name == cookieName {
 			s.store.end(c.Value)
+			s.closeShellsOf(c.Value)
 		}
 	}
 	http.SetCookie(w, sessionCookie(sess.id, 0))
@@ -277,6 +295,7 @@ func (s *Server) handleSignOut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.store.end(sess.id)
+	s.closeShellsOf(sess.id)
 	http.SetCookie(w, sessionCookie("", -1))
 	http.Redirect(w, r, "/signed-out", http.StatusSeeOther)
 }

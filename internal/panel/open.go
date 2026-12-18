@@ -11,7 +11,8 @@ import (
 	"github.com/ukaji3/nakama/internal/service"
 )
 
-// Opening code-server and Kiro Crew (ADR 0031 decision 5). The button
+// Opening code-server and Kiro Crew (ADR 0031 decision 5); the shell
+// (ADR 0032) opens its own page instead (shell.go). The button
 // posts a form with target=_blank, so the browser opens the new tab
 // itself, on the click (no pop-up blocker is involved, PoC of Issue
 // #139). The answer is streamed: the page says what it is waiting for
@@ -59,12 +60,17 @@ var openPageError = template.Must(template.New("openerror").Parse(`</ul>
 `))
 
 func (s *Server) handleOpen(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.check(w, r, accessWrite); !ok {
+	sess, ok := s.check(w, r, accessWrite)
+	if !ok {
 		return
 	}
 	kind, name := r.PathValue("kind"), r.PathValue("name")
-	if (kind != "code" && kind != "kirocrew") || service.ValidateInstanceName(name) != nil {
+	if (kind != "code" && kind != "kirocrew" && kind != "shell") || service.ValidateInstanceName(name) != nil {
 		s.handleNotFound(w, r)
+		return
+	}
+	if kind == "shell" {
+		s.openShellPage(w, r, sess, name)
 		return
 	}
 	opts := OpenOptions{Internet: r.PostFormValue("internet") == "1", NoAuth: r.PostFormValue("noauth") == "1"}

@@ -331,7 +331,7 @@ func TestOpenStreamsProgressThenTheSignInForm(t *testing.T) {
 	if _, body, _ = post(t, p, id, csrf, "/open/code/dev01", nil); !strings.Contains(body, "is stopped") || strings.Contains(body, "nakama-auto") {
 		t.Errorf("an error page:\n%s", body)
 	}
-	if code, _, _ := post(t, p, id, csrf, "/open/shell/dev01", nil); code != http.StatusNotFound {
+	if code, _, _ := post(t, p, id, csrf, "/open/ssh/dev01", nil); code != http.StatusNotFound {
 		t.Errorf("unknown kind = %d", code)
 	}
 	if code, _, _ := get(t, p, id, "/open/code/dev01", "en"); code == http.StatusOK {
@@ -463,13 +463,18 @@ func TestEveryTextKeyExists(t *testing.T) {
 		}
 	}
 	goRef := regexp.MustCompile(`(?:tr\(r, |t\[|messages\[l\]\[)"([A-Za-z_]+)"[\])]`)
-	for _, f := range []string{"panel.go", "pages.go", "open.go", "login.go", "guard.go"} {
+	// The title and body keys of message and refuse pages.
+	pageRef := regexp.MustCompile(`(?:message|refuse)\(w, r, [^,]+, "([A-Za-z_]+)", "([A-Za-z_]+)"`)
+	for _, f := range []string{"panel.go", "pages.go", "open.go", "login.go", "guard.go", "shell.go"} {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, m := range goRef.FindAllStringSubmatch(string(b), -1) {
 			used[m[1]] = f
+		}
+		for _, m := range pageRef.FindAllStringSubmatch(string(b), -1) {
+			used[m[1]], used[m[2]] = f, f
 		}
 	}
 	for _, stage := range []OpenStage{StageInstance, StageForward, StageSignIn} {
