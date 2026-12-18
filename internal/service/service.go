@@ -36,6 +36,11 @@ type Service struct {
 	// ssh holds the session hook used by SSHProxy (ADR 0019). nil runs
 	// the relay session in this process; tests inject fakes.
 	ssh *sshHooks
+
+	// browserShell holds the child and TerminateSession hooks of the
+	// control panel's browser shell (ADR 0032). nil selects the
+	// production defaults; tests inject fakes. See browser_shell.go.
+	browserShell *browserShellHooks
 }
 
 // NewService returns a Service backed by the given AWS clients.

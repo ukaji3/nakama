@@ -74,6 +74,10 @@ const (
 	sessionModeCommand sessionMode = "command"
 	// sessionModeTerminal is the interactive shell and --tty.
 	sessionModeTerminal sessionMode = "terminal"
+	// sessionModeBrowser is the control panel's browser shell
+	// (browser_shell.go): input and the terminal size arrive as frames
+	// on stdin, the output leaves on stdout.
+	sessionModeBrowser sessionMode = "browser"
 )
 
 // localFailureExitCode is what connect exits with in command mode when

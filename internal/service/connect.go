@@ -120,7 +120,13 @@ var errConnectionLost = errors.New("connection lost")
 // is: a failed command must not be re-run behind the user's back
 // (ADR 0014, ADR 0021).
 func (s *Service) superviseSession(ctx context.Context, in superviseSessionInput) error {
-	hooks := s.connectHooksOrDefault()
+	return s.superviseSessionWith(ctx, in, s.connectHooksOrDefault())
+}
+
+// superviseSessionWith is superviseSession with explicit hooks: the
+// browser shell (browser_shell.go) runs its children with its own stdio
+// and reports reconnects in its terminal instead of on stderr.
+func (s *Service) superviseSessionWith(ctx context.Context, in superviseSessionInput, hooks *connectHooks) error {
 	if in.MaxRetries < 0 {
 		return fmt.Errorf("invalid retry count %d: must be >= 0", in.MaxRetries)
 	}
@@ -179,6 +185,7 @@ func (s *Service) superviseSession(ctx context.Context, in superviseSessionInput
 
 		startedAt := hooks.now()
 		res, err := hooks.runSession(ctx, sessionRunRequest{
+			sessionID:      aws.ToString(out.SessionId),
 			payload:        payload,
 			disconnectCode: disconnectCode,
 			reportStatus:   in.Mode == sessionModeCommand,

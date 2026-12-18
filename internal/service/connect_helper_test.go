@@ -27,6 +27,7 @@ const testHelperEnv = "NAKAMA_TEST_HELPER"
 const (
 	helperFakeSessionRunner = "fake-session-runner"
 	helperShellEscape       = "shell-escape"
+	helperBrowserSession    = "browser-session"
 )
 
 // platformTestHelpers are helper modes that exist on one OS only
@@ -44,6 +45,8 @@ func TestMain(m *testing.M) {
 		os.Exit(runFakeSessionRunner())
 	case helperShellEscape:
 		os.Exit(runShellEscapeHelper())
+	case helperBrowserSession:
+		os.Exit(runBrowserSessionHelper())
 	}
 	if helper, ok := platformTestHelpers[os.Getenv(testHelperEnv)]; ok {
 		os.Exit(helper())
