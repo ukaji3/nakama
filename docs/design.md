@@ -902,7 +902,7 @@ GitHub Actions (`.github/workflows/ci.yml`) で以下を main への push と PR
 - Windows (windows-latest): `go vet ./...` + `go test -count=1 ./...` (`-race` なし。race ランタイムが Windows では cgo / gcc に依存するため) + ビルド & スモークテスト
 - `govulncheck ./...`
 - `golangci-lint run` (設定は `.golangci.yml`。gosec などを有効化)
-- THIRD-PARTY-NOTICES の鮮度 (`go run ./tools/gen-third-party-notices -check`)
+- THIRD-PARTY-NOTICES の鮮度 (`go run ./tools/gen-third-party-notices -check`)。一覧はコンポーネントの名前だけで版を載せないので (Issue #169)、版だけが上がる依存の更新では変わらない。失敗するのは、コンポーネントの増減、ライセンスや NOTICE の文面の変化、分類できないライセンスのとき
 - `goreleaser check` と、publish しない snapshot ビルド
 
 タグの push では `.github/workflows/release.yml` が GoReleaser でリリースを作る。依存の更新は Dependabot (`.github/dependabot.yml`) が提案する。
