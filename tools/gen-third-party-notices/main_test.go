@@ -177,12 +177,12 @@ func TestBuildNotices_GroupingAndRendering(t *testing.T) {
 		t.Errorf("section order wrong: stdlib=%d mit=%d apache=%d", stdlibIdx, mitIdx, apacheIdx)
 	}
 
-	// Module lines carry versions; the NOTICE is reproduced indented
-	// under its group.
+	// Module lines carry the path only; the NOTICE is reproduced
+	// indented under its group.
 	for _, want := range []string{
-		"  - example.com/aaa/tool v2.0.0",
-		"  - example.com/zzz/sdk v1.2.3",
-		"  - example.com/zzz/sdk/sub v0.9.0",
+		"  - example.com/aaa/tool\n",
+		"  - example.com/zzz/sdk\n",
+		"  - example.com/zzz/sdk/sub\n",
 		"NOTICE (example.com/zzz/sdk):",
 		"    Example Product",
 		"    Copyright 2015 Example, Inc.",
@@ -366,7 +366,7 @@ func TestBuildNotices_EmbeddedAssetLicenseFiles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildNotices: %v", err)
 	}
-	if !strings.Contains(got, "@x/term — MIT License") || !strings.Contains(got, "  - @x/term 1.0.0") {
+	if !strings.Contains(got, "@x/term — MIT License") || !strings.Contains(got, "  - @x/term\n") {
 		t.Errorf("missing the component's section:\n%s", got)
 	}
 	if strings.Contains(got, "Apache") || strings.Contains(got, "must not appear") {
@@ -403,5 +403,54 @@ func TestEmbeddedAssetManifestsListEveryLicense(t *testing.T) {
 				t.Errorf("%s is not listed in %s", f, filepath.Join(d, "MANIFEST"))
 			}
 		}
+	}
+}
+
+// Issue #169: a dependency update that changes versions only (every
+// weekly Dependabot pull request) must leave the file unchanged, while
+// adding a component or changing a license text must change it.
+func TestBuildNotices_VersionsDoNotChangeTheOutput(t *testing.T) {
+	t.Parallel()
+	apacheDir := writeModuleDir(t, map[string]string{"LICENSE": fakeApache, "NOTICE": "Example SDK\n"})
+	mitDir := writeModuleDir(t, map[string]string{"LICENSE": fakeMIT})
+	build := func(mods []moduleInfo) string {
+		t.Helper()
+		out, err := buildNotices("stdlib\n", mods)
+		if err != nil {
+			t.Fatalf("buildNotices: %v", err)
+		}
+		return out
+	}
+	before := build([]moduleInfo{
+		{Path: "example.com/sdk", Version: "v1.49.0", Dir: apacheDir},
+		{Path: "example.com/tool", Version: "v0.64.0", Dir: mitDir},
+	})
+	after := build([]moduleInfo{
+		{Path: "example.com/sdk", Version: "v1.51.1", Dir: apacheDir},
+		{Path: "example.com/tool", Version: "v0.65.0", Dir: mitDir},
+	})
+	if before != after {
+		t.Errorf("a version-only update changed the notices:\n--- before\n%s\n--- after\n%s", before, after)
+	}
+	for _, v := range []string{"v1.49.0", "v1.51.1", "v0.64.0", "v0.65.0"} {
+		if strings.Contains(before+after, v) {
+			t.Errorf("the notices contain the version %s", v)
+		}
+	}
+	added := build([]moduleInfo{
+		{Path: "example.com/sdk", Version: "v1.51.1", Dir: apacheDir},
+		{Path: "example.com/sdk/extra", Version: "v1.0.0", Dir: apacheDir},
+		{Path: "example.com/tool", Version: "v0.65.0", Dir: mitDir},
+	})
+	if added == before {
+		t.Error("adding a component must change the notices")
+	}
+	changedDir := writeModuleDir(t, map[string]string{"LICENSE": "Copyright (c) 2027 Example\n\n" + fakeMIT})
+	changed := build([]moduleInfo{
+		{Path: "example.com/sdk", Version: "v1.51.1", Dir: apacheDir},
+		{Path: "example.com/tool", Version: "v0.65.0", Dir: changedDir},
+	})
+	if changed == before {
+		t.Error("a changed license text must change the notices")
 	}
 }
